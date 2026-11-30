@@ -930,6 +930,26 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   avvio della barra (vale finché il processo vive), a meno dell'Accesso completo al disco: era
   l'attesa di ~30 s in `loading`. Da provare: un invio a una chat con non letti, la bolla "una
   volta" (non vista a schermo).
+- Slider dei vocali (l'utente il 30/11/2026: «se sposto lo slider di un audio whatsapp ricomincia
+  comunque da 0 il vocale»). Imparato con un Ogg Opus fatto da `say`, `afconvert` (in CAF: in Ogg
+  non scrive, `pck?`) e uno script che rimette i pacchetti in pagine Ogg, e `AVAudioPlayer` a
+  volume 0, su macOS 26: con un Ogg (non con lo stesso audio in CAF) un `currentTime` uguale
+  alla durata o oltre fa ripartire il vocale da 0, e suona; dopo uno spostamento in avanti
+  (da 8 s in su di 12,9) resta `isPlaying` alla fine per secondi, poi si ferma a 0. Il bordo
+  destro dello slider (e oltre, trascinando) è `v = 1`, cioè la durata: quindi ripartiva da 0;
+  e fermo alla fine col ⏸, il ▶ dopo ripartiva da lì, cioè da 0. Ora (`WhatsApp::seek`) mai
+  oltre la durata meno `END` (0,25 s), la fine è anche la posizione a `END / 2` dalla fine, e lo
+  slider va con la durata del player (prima disegnato con quella della chat, spostato con quella
+  del player). Si sposta anche prima del primo ▶ o dopo la fine (`cue`: il vocale caricato in
+  pausa lì, il ▶ parte da lì). Nel log, solo numeri: una durata del player lontana più di 1 s da
+  quella della chat, o uno spostamento che non arriva dove doveva. Provato sulla barra di prova
+  coi dati finti e quell'Ogg al posto del vocale (ritocco temporaneo, tolto), con un comando
+  temporaneo che mandava gli eventi del mouse allo slider (tolto), a fotogrammi: nel popup, prima
+  del primo ▶ (poi il ▶ da lì), in riproduzione, oltre il bordo destro, la fine dopo uno
+  spostamento all'80%; prima della correzione, lo stesso percorso nell'isola e in pausa andava già.
+  Sulla barra vera dal 30/11/2026, 14:16 (HEAD più solo questo lavoro): tutti i widget pronti,
+  primo frame 33 ms; 37 MB in 2 processi, 0,80% CPU nel primo minuto, 0 processi in 30 s. Da
+  provare con l'utente: un vocale vero di WhatsApp e di Telegram.
 - `telegram` (chiesto dall'utente: "lo stesso identico widget" di `whatsapp`; fonte scelta da lui:
   le API di Telegram). Il database dell'app del Mac (`ru.keepcoder.Telegram`, Postbox) è cifrato
   con SQLCipher e in un formato binario suo: niente lettura come per WhatsApp. `tg.rs` è un client

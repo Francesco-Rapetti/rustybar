@@ -217,6 +217,8 @@ const WIDTH: f64 = 340.0;
 const BUBBLE: f64 = 232.0;
 /// How long after a message came the island of another widget shows it (see `guest_notice`).
 const FRESH: f64 = 4.0;
+/// How far before its end a seek takes a voice note at most, in seconds (see `WhatsApp::seek`).
+const END: f64 = 0.25;
 
 #[derive(Clone, Debug, PartialEq)]
 enum State {
@@ -1158,11 +1160,14 @@ impl WhatsApp {
                         .click(rx.action(&format!("play:{}", m.id)))
                         .tip(if going { t("Pausa", "Pause") } else { t("Ascolta", "Play") })
                         .key("play");
-                    let value = if m.seconds > 0.0 { (position / m.seconds).clamp(0.0, 1.0) } else { 0.0 };
-                    let mut bar = Node::new(Kind::Slider { value, color: self.service.color(), track: th.base.faded(0.4), font: None, labels: vec![] }).height(8.0).width(120.0);
-                    if playing.is_some() {
-                        bar = bar.click(rx.action(&format!("seek:{}", m.id)));
-                    }
+                    // Out of the length a seek goes back with (see `seek`). It's moved before
+                    // the first play too, and that's where the play starts
+                    let total = playing.map_or(m.seconds, |p| p.length);
+                    let value = if total > 0.0 { (position / total).clamp(0.0, 1.0) } else { 0.0 };
+                    let bar = Node::new(Kind::Slider { value, color: self.service.color(), track: th.base.faded(0.4), font: None, labels: vec![] })
+                        .height(8.0)
+                        .width(120.0)
+                        .click(rx.action(&format!("seek:{}", m.id)));
                     let shown = if playing.is_some() { position } else { m.seconds };
                     inside.push(Node::row(vec![play, bar.key("bar"), Node::row(vec![Node::text(length(shown), th.small_font(), th.subtext).key("text")]).width(30.0).justify(Justify::End).key("length")]).gap(8.0).key("voice"));
                 }
@@ -1367,34 +1372,74 @@ impl WhatsApp {
     /// that plays.
     fn play(&mut self, id: i64, cx: &mut Cx) {
         let now = time::now();
-        if let Some(p) = self.playing.as_mut().filter(|p| p.id == id) {
-            let position = p.position(now);
-            (p.from, p.at, p.paused) = (position, now, !p.paused);
-            if let Some(s) = &p.sound {
-                if p.paused { s.pause() } else { s.play() }
-            }
-        } else {
-            let Some(m) = self.opened().and_then(|c| c.messages.iter().find(|m| m.id == id)) else { return };
-            let (Some(file), length) = (m.file.clone(), m.seconds) else { return };
-            let sound = match &self.mock {
-                Some(_) => None,
-                None => match Sound::open(&file) {
-                    Some(s) => {
-                        s.play();
-                        Some(s)
-                    }
-                    None => {
-                        self.send_error = Some(t("macOS non riesce a riprodurre questo vocale.", "macOS can't play this voice note.").into());
-                        return;
-                    }
-                },
-            };
-            let length = sound.as_ref().map_or(length, |s| s.length()).max(1.0);
-            self.playing = Some(Playing { id, sound, from: 0.0, at: now, length, paused: false });
+        if !self.cue(id) {
+            return;
+        }
+        let Some(p) = self.playing.as_mut() else { return };
+        let position = p.position(now);
+        (p.from, p.at, p.paused) = (position, now, !p.paused);
+        if let Some(s) = &p.sound {
+            if p.paused { s.pause() } else { s.play() }
         }
         self.share(cx);
         cx.redraw();
         self.tick(id, cx);
+    }
+
+    /// Makes the voice note `id` of the open chat the one in `playing`, paused at its start if it
+    /// wasn't already: false if there's no such note, or macOS can't play it (the popup says so).
+    /// The made-up data have no sound, only the time.
+    fn cue(&mut self, id: i64) -> bool {
+        if self.playing.as_ref().is_some_and(|p| p.id == id) {
+            return true;
+        }
+        let Some(m) = self.opened().and_then(|c| c.messages.iter().find(|m| m.id == id)) else { return false };
+        let (Some(file), seconds) = (m.file.clone(), m.seconds) else { return false };
+        let sound = match &self.mock {
+            Some(_) => None,
+            None => match Sound::open(&file) {
+                Some(s) => Some(s),
+                None => {
+                    self.send_error = Some(t("macOS non riesce a riprodurre questo vocale.", "macOS can't play this voice note.").into());
+                    return false;
+                }
+            },
+        };
+        // Where the player is goes by its own length, which is the slider's while it's loaded:
+        // the chat's may not be the same (a seek out of that one could land past the end)
+        let length = match sound.as_ref().map(Sound::length) {
+            Some(length) if length > 0.0 => {
+                if seconds > 0.0 && (length - seconds).abs() > 1.0 {
+                    crate::log(&format!("{}: a voice note of {seconds:.0} s is {length:.1} s for AVFoundation", self.service.key()));
+                }
+                length
+            }
+            _ => seconds.max(1.0),
+        };
+        self.playing = Some(Playing { id, sound, from: 0.0, at: time::now(), length, paused: true });
+        true
+    }
+
+    /// Takes the voice note `id` to `value` of its length, as it is: playing, paused, or loaded
+    /// paused there if it wasn't (the play goes on from there). Never to its very end: with an
+    /// Ogg file, WhatsApp's and Telegram's, AVFoundation starts the note over from 0 there, and
+    /// keeps playing.
+    fn seek(&mut self, id: i64, value: f64, cx: &mut Cx) {
+        if !self.cue(id) {
+            return;
+        }
+        // One that played may have given way to this one, paused
+        self.share(cx);
+        let Some(p) = self.playing.as_mut() else { return };
+        let position = (value.clamp(0.0, 1.0) * p.length).min(p.length - END).max(0.0);
+        (p.from, p.at) = (position, time::now());
+        if let Some(s) = &p.sound {
+            s.seek(position);
+            let landed = s.position();
+            if (landed - position).abs() > 0.5 {
+                crate::log(&format!("{}: a voice note sought to {position:.1} s of {:.1} is at {landed:.1}", self.service.key(), p.length));
+            }
+        }
     }
 
     /// While the voice note `id` plays in the open popup, the popup follows it; at its end it stops.
@@ -1406,7 +1451,9 @@ impl WhatsApp {
                 return;
             }
             let ended = match &p.sound {
-                Some(s) => !s.playing(),
+                // After a seek forward, AVFoundation may keep an Ogg file playing at its end for
+                // seconds: that's the end too
+                Some(s) => !s.playing() || s.position() >= p.length - END / 2.0,
                 None => p.position(now) >= p.length,
             };
             if ended || !cx.popup_open {
@@ -1642,13 +1689,8 @@ impl Widget for WhatsApp {
                 }
             }
             Some(("seek", id)) => {
-                let now = time::now();
-                if let (Some(v), Some(p)) = (value, self.playing.as_mut().filter(|p| id.parse() == Ok(p.id))) {
-                    let position = v.clamp(0.0, 1.0) * p.length;
-                    (p.from, p.at) = (position, now);
-                    if let Some(s) = &p.sound {
-                        s.seek(position);
-                    }
+                if let (Ok(id), Some(value)) = (id.parse(), value) {
+                    self.seek(id, value, cx);
                 }
             }
             // In the app: the chat with a person by its number; a group's has no link, so through
