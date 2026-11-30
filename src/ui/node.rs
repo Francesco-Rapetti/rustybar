@@ -12,6 +12,12 @@ pub struct Node {
     /// same, even if it moves. Without one, its position and kind are its identity.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub key: Option<String>,
+    /// The key its layer goes by among its siblings, in place of `key`, which stays what finds
+    /// the node: two nodes that show one thing in turn (the islands of two widgets around the
+    /// notch) keep one layer, that goes from one to the other instead of one fading out and the
+    /// other in at its own size.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub layer: Option<String>,
     pub kind: Kind,
     #[serde(default)]
     pub style: Style,

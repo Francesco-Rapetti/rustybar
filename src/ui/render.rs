@@ -299,7 +299,8 @@ impl Surface {
                 let layer = e.layer.clone();
                 CATransaction::begin();
                 CATransaction::setAnimationDuration(0.2);
-                let block = block2::RcBlock::new(move || layer.removeFromSuperlayer());
+                // Without the parent's fade (see `walk`)
+                let block = block2::RcBlock::new(move || transaction(false, 0.0, || layer.removeFromSuperlayer()));
                 unsafe { CATransaction::setCompletionBlock(Some(&block)) };
                 e.layer.setOpacity(0.0);
                 CATransaction::commit();
@@ -317,10 +318,11 @@ impl Surface {
         }
     }
 
-    /// The path of `node` under `parent_path`: its key, or its kind and its order among the
-    /// unkeyed siblings of the same kind already walked in this render.
+    /// The path of `node` under `parent_path`: its layer's key (see `Node::layer`) or its key, or
+    /// its kind and its order among the unkeyed siblings of the same kind already walked in this
+    /// render.
     fn child_path(&self, parent_path: &str, node: &Node) -> String {
-        let id = match &node.key {
+        let id = match node.layer.as_ref().or(node.key.as_ref()) {
             Some(k) => format!("k:{k}"),
             None => kind_tag(&node.kind).to_string(),
         };
@@ -360,7 +362,10 @@ impl Surface {
                     layer.setOpacity(0.0);
                 }
             });
-            parent.addSublayer(&layer);
+            // It fades in by itself. A sublayer added with the render's animation would also fade
+            // all of the parent from how it was: a copy of the siblings that move stayed where
+            // they were, fading out (a second ring in the island where fn came in)
+            transaction(false, 0.0, || parent.addSublayer(&layer));
             self.entries.insert(
                 path.clone(),
                 Entry {
@@ -392,9 +397,10 @@ impl Surface {
 
         let s = &node.style;
         if entry.frame != frame || created {
-            // A notch's shape moves with its mask alone: bounds that moved too would cut its
-            // background short of the mask, and not what's in it
-            if s.notch.is_some() {
+            // A notch's shape that follows a spring moves with its mask alone: bounds that moved
+            // too would cut its background short of where the spring takes the mask, past its
+            // size. With the ease of the rest, bounds and mask go together (see `set_notch`)
+            if s.notch.is_some() && spring.is_some() {
                 transaction(false, 0.0, || layer.setFrame(frame));
             } else {
                 layer.setFrame(frame);
@@ -1025,7 +1031,10 @@ fn set_corners(entry: &mut Entry, layer: &CALayer, corners: Corners, w: f64, h: 
 
 /// Gives the layer the shape of the notch, `w`×`h`, as a mask (see `Notch`). A new shape follows
 /// `spring` from the one on screen, if there's one; else the transaction's animation, as the
-/// layer's frame does.
+/// layer's frame does, from the one on screen too. A shape layer's path doesn't take the
+/// transaction's animation by itself (an island at rest that made room for one more sign had its
+/// black there at once, ahead of what moved in it): it's added here, with the transaction's
+/// duration and ease, so that the mask and the background (the layer's bounds) stay together.
 fn set_notch(entry: &mut Entry, layer: &CALayer, n: Notch, radius: f64, w: f64, h: f64, spring: Option<(f64, f64)>) {
     if entry.corners.take().is_some() {
         unsafe { layer.setMask(None) };
@@ -1068,6 +1077,24 @@ fn set_notch(entry: &mut Entry, layer: &CALayer, n: Notch, radius: f64, w: f64, 
                 anim.setToValue(Some(to.as_ref()));
             }
             anim.setDuration(anim.settlingDuration());
+            mask.addAnimation_forKey(&anim, Some(ns_string!("path")));
+        }
+        None if !CATransaction::disableActions() && CATransaction::animationDuration() > 0.0 => {
+            let shown = unsafe { mask.presentationLayer() }.unwrap_or_else(|| Retained::into_super(mask.clone()));
+            let from = shown.valueForKey(ns_string!("path"));
+            let (duration, timing) = (CATransaction::animationDuration(), CATransaction::animationTimingFunction());
+            transaction(false, 0.0, || {
+                mask.setFrame(rect(0.0, 0.0, w, h));
+                mask.setPath(Some(&path));
+            });
+            let anim = CABasicAnimation::animationWithKeyPath(Some(ns_string!("path")));
+            let to: &CFType = &path;
+            unsafe {
+                anim.setFromValue(from.as_deref());
+                anim.setToValue(Some(to.as_ref()));
+            }
+            anim.setDuration(duration);
+            anim.setTimingFunction(timing.as_deref());
             mask.addAnimation_forKey(&anim, Some(ns_string!("path")));
         }
         None => {

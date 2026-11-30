@@ -1056,8 +1056,11 @@ impl App {
             };
             root.children.push(group.at(x, ((height - h) / 2.0).round()));
         }
-        // Against the top of the bar, around the notch
-        if let Some((x, node)) = island_node {
+        // Against the top of the bar, around the notch. One layer whichever widget it is: when
+        // another takes it (the app in front changes), the black goes from one's size to the
+        // other's, what they both show (fn, the music) moves across, and the rest fades
+        if let Some((x, mut node)) = island_node {
+            node.layer = Some("shape".into());
             root.children.push(Node::row(vec![node]).key("island").at(x, 0.0));
         }
         // Its round end out of the edge, as tall as the pills
@@ -2433,6 +2436,7 @@ impl App {
         shape.style.notch = Some(Notch { ear, area: Some([x0 - ear, x1 - x0 + 2.0 * ear, h]) });
         let mut top = node;
         top.key = Some("top".into());
+        top.layer = None;
         top.style.notch = None;
         top.style.background = None;
         top.style.opacity = 1.0;

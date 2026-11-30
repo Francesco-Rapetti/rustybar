@@ -404,8 +404,35 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   fotogrammi (video di `screencapture -v`, fotogrammi con AVAssetImageGenerator): una finestra
   che cambia misura mostra i layer già arrivati, senza animazioni; quindi la finestra dell'isola
   ha da subito il posto per tutti gli stadi più il rimbalzo (`island_room`, `OVERSHOOT`) ed è
-  larga solo attorno al notch (`Peek::room`), e un layer col notch cambia frame senza animazione
-  (se no il nero restava indietro rispetto al contenuto). Nella finestra il mouse fuori dalla
+  larga solo attorno al notch (`Peek::room`), e un layer col notch che segue la molla cambia frame
+  senza animazione (se no il nero restava indietro rispetto al contenuto). A riposo, nella barra,
+  frame e maschera vanno insieme con l'animazione del render: il percorso di un `CAShapeLayer`
+  non si anima da sé, quindi `set_notch` gli aggiunge un'animazione con durata ed ease della
+  transazione (prima il nero saltava alla misura nuova quando compariva "fn", chiesto dall'utente
+  il 30/11/2026 con una registrazione). Imparato lì anche: un layer aggiunto dentro la transazione
+  animata faceva sfumare tutto il genitore da com'era (un secondo anello fermo che svaniva dove
+  entrava "fn", in ogni riga dove qualcosa compare accanto a ciò che si sposta); ora si aggiunge e
+  si toglie senza azioni, e il layer nuovo sfuma da sé come prima. Provato coi dati finti sulla
+  barra di prova col notch vero (spostata a `offset = 640`, lontano dai popup della barra vera,
+  davanti a una finestra a righe), a fotogrammi: bordo del nero e anello sempre alla stessa
+  distanza, crescendo e tornando, nessun doppione; peek con la molla com'era. 14 MB, 0% CPU,
+  0 processi in 20 s. Sulla barra vera dal 30/11/2026, 13:46 (HEAD più solo questo lavoro):
+  tutti i widget pronti, isola di `now_playing`; 30 MB in 2 processi, 0,53% CPU nel primo
+  minuto, 0 processi in 30 s. Visto dall'utente: va.
+  Poi (l'utente, con un'altra registrazione: cambiando app "non si anima nulla e la barra sembra
+  scattare") l'isola che passa da un widget all'altro (`deck` con VS Code davanti, `now_playing`
+  con un'altra app): il nodo dell'isola ha come chiave il nome del widget, quindi erano due
+  layer, uno sfumava via e l'altro compariva alla sua misura. Ora `Node::layer`, la chiave del
+  solo layer (quella del nodo resta, per `items`, `drawn`, popup e peek): `bar_tree` dà a
+  qualunque isola `shape`, così il nero va da una misura all'altra, ciò che hanno tutte e due con
+  la stessa chiave (`fn`, l'anello `sign` della musica, le ali `left`/`right` → `wing`) scivola, e
+  il resto sfuma. Provato coi dati finti sulla barra di prova (`center = ["now_playing",
+  "deck"]`, `msg trigger deck app=none|vscode`), a fotogrammi; peek di `deck` com'era (un cambio
+  d'app col peek aperto lo chiude, come prima). 15 MB, 0% CPU, 0 processi. Sulla barra vera dal
+  30/11/2026, 14:02, compilata a parte da HEAD più solo questo lavoro: nella cartella c'erano
+  modifiche temporanee di un'altra sessione (`TEMP-SEEK-TEST` in `ipc.rs`, `app.rs`,
+  `whatsapp.rs`), finite per un momento nella build installata alle 13:59. 30 MB in 2 processi,
+  0,30% CPU, 0 processi in 30 s. Nella finestra il mouse fuori dalla
   forma va alla barra sotto (`on_mouse`); un clic sotto la barra chiude solo il player. Esc non
   c'è: i popup non hanno tasti (servirebbe Monitoraggio input). Coi dati finti ⏮ ⏭ passano per la
   `queue` di `now_playing.json`. Provata coi dati finti sulla barra di prova (col notch vero,
