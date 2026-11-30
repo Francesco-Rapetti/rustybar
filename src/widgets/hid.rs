@@ -585,19 +585,25 @@ impl Drop for Port {
 pub struct Watch {
     port: *mut c_void,
     iterators: Vec<u32>,
-    context: *mut Box<dyn Fn()>,
+    context: *mut Watched,
+}
+
+/// The makers a watch is for, and what it tells.
+struct Watched {
+    vendors: &'static [u16],
+    changed: Box<dyn Fn()>,
 }
 
 extern "C" fn matched(refcon: *mut c_void, iterator: u32) {
-    if drain(iterator) {
-        let f = unsafe { &*(refcon as *const Box<dyn Fn()>) };
-        f();
+    let watched = unsafe { &*(refcon as *const Watched) };
+    if drain(iterator, watched.vendors) {
+        (watched.changed)();
     }
 }
 
-/// Empties an iterator of notifications (which arms it again): true if one of the makers' came
-/// or went.
-fn drain(iterator: u32) -> bool {
+/// Empties an iterator of notifications (which arms it again): true if one of `vendors`' came or
+/// went.
+fn drain(iterator: u32, vendors: &[u16]) -> bool {
     let mut ours = false;
     loop {
         let o = unsafe { IOIteratorNext(iterator) };
@@ -605,27 +611,32 @@ fn drain(iterator: u32) -> bool {
             break;
         }
         let entry = Entry::from_object(o);
-        ours |= entry.number("VendorID").is_some_and(|v| VENDORS.contains(&(v as u16)));
+        ours |= entry.number("VendorID").is_some_and(|v| vendors.contains(&(v as u16)));
     }
     ours
 }
 
 impl Watch {
     pub fn new(changed: impl Fn() + 'static) -> Option<Watch> {
+        Watch::of(&VENDORS, changed)
+    }
+
+    /// A watch on the interfaces of `vendors`.
+    pub fn of(vendors: &'static [u16], changed: impl Fn() + 'static) -> Option<Watch> {
         unsafe {
             let port = IONotificationPortCreate(0);
             if port.is_null() {
                 return None;
             }
             CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(port), kCFRunLoopDefaultMode);
-            let context: *mut Box<dyn Fn()> = Box::into_raw(Box::new(Box::new(changed)));
+            let context: *mut Watched = Box::into_raw(Box::new(Watched { vendors, changed: Box::new(changed) }));
             let mut watch = Watch { port, iterators: Vec::new(), context };
             for kind in [c"IOServiceFirstMatch", c"IOServiceTerminate"] {
                 let mut iterator = 0u32;
                 // The matching dictionary is consumed
                 if IOServiceAddMatchingNotification(port, kind.as_ptr(), IOServiceMatching(c"IOHIDDevice".as_ptr()), matched, context as *mut c_void, &mut iterator) == 0 {
                     // What's there already: the first pass reads it anyway
-                    drain(iterator);
+                    drain(iterator, vendors);
                     watch.iterators.push(iterator);
                 }
             }

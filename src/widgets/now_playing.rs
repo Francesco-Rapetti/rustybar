@@ -781,11 +781,24 @@ fn music_sign(th: &Theme, p: &Player, size: f64) -> Node {
     sign
 }
 
+thread_local! {
+    /// The sign of what plays, while the deck has the island: drawn by the bar before the deck's.
+    /// With the generation that drew it: a reload without `now_playing` leaves nothing behind.
+    static MUSIC: std::cell::RefCell<Option<(u64, Node)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What plays, for the deck's right wing while it has the island in place of `now_playing`.
+pub fn island_mark() -> Option<Node> {
+    let generation = crate::app::current_gen();
+    MUSIC.with_borrow(|m| m.as_ref().filter(|(g, _)| *g == generation).map(|(_, n)| n.clone()))
+}
+
 /// What the island shows of the rest of the Mac, right of the notch before its own signs: fn
 /// while F1, F2… are standard keys, if `fn_keys` asks for it there; WhatsApp's unread messages
-/// and the voice note that plays, if `whatsapp` wants the notch.
+/// and the voice note that plays, if `whatsapp` wants the notch; what VS Code or Guitar Pro does
+/// behind, with `deck` in the layout.
 fn island_marks(th: &Theme) -> Vec<Node> {
-    super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).collect()
+    super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::deck::island_mark(th)).collect()
 }
 
 /// How big the cover is in the island: as far from its top as from its bottom, as in the pill.
@@ -884,6 +897,20 @@ impl Widget for NowPlaying {
                 Some(island) => self.call_island(rx, c, island),
                 None => self.call_pill(rx, c),
             });
+        }
+        // The deck has the notch while its app is in front (see `deck`): what plays goes in its
+        // right wing, the sign of the island's right wing
+        if let Some(island) = self.island(rx) {
+            let yields = super::deck::holds_notch();
+            let sign = self.current().filter(|_| yields).map(|p| music_sign(&self.notch_theme(rx.theme, p), p, island_cover(island)));
+            MUSIC.set(sign.map(|s| (crate::app::current_gen(), s)));
+            if yields {
+                return None;
+            }
+        }
+        // Nor a pill of its own beside the deck's island: no room taken from the bar
+        if self.notch && rx.display.notch.is_some() && super::deck::holds_notch() {
+            return None;
         }
         let p = self.current()?;
         if let Some(island) = self.island(rx) {

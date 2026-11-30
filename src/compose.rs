@@ -28,6 +28,10 @@
 //! nothing flashes while typing fast: a tab at the left edge (`edge_tab`) and, for who doesn't
 //! remember how a sequence goes on, the keys that may come next with what each gives (`hints`,
 //! `hints_panel`), which then follow every key.
+//!
+//! A widget may have sequences of its own that do something instead of typing (`commands`: the
+//! deck's `vsc` and `gp` open it), and may take the keyboard for a while (`grab`): the keys typed
+//! then go to it and not to the app in front, through the same tap.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
@@ -148,10 +152,12 @@ pub fn hints(sequences: &[(String, String)], typed: &str) -> Hints {
 }
 
 // `CGEventFlags`: the modifiers down, whichever of the two…
-const SHIFT: u64 = 1 << 17;
-const CONTROL: u64 = 1 << 18;
-const ALT: u64 = 1 << 19;
-const COMMAND: u64 = 1 << 20;
+pub const SHIFT: u64 = 1 << 17;
+pub const CONTROL: u64 = 1 << 18;
+pub const ALT: u64 = 1 << 19;
+pub const COMMAND: u64 = 1 << 20;
+/// fn, which the F keys carry (`kCGEventFlagMaskSecondaryFn`).
+pub const FN: u64 = 1 << 23;
 const CAPS_LOCK: u64 = 1 << 16;
 /// …and which, in the low bits a keyboard sets (`NX_DEVICE…KEYMASK`).
 const DEVICE: u64 = 0x01 | 0x02 | 0x04 | 0x08 | 0x10 | 0x20 | 0x40 | 0x2000;
@@ -204,6 +210,16 @@ pub fn check(config: &ComposeConfig) -> Vec<String> {
     problems
 }
 
+/// A sequence of a widget that does something instead of typing (see `commands`): `action` goes
+/// to `widget`, as a click would send it. `label` is what the hints say it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Command {
+    pub keys: String,
+    pub label: String,
+    pub widget: String,
+    pub action: String,
+}
+
 /// What the keyboard thread goes by: the key, the times in nanoseconds and the sequences.
 pub struct Rules {
     key: Key,
@@ -211,27 +227,33 @@ pub struct Rules {
     /// 0: a sequence waits for its next key for ever.
     timeout: u64,
     sequences: HashMap<String, String>,
+    /// The widgets' sequences, by their keys: those the config's don't have already.
+    commands: HashMap<String, Command>,
     /// What every sequence begins with, short of itself.
     prefixes: HashSet<String>,
-    /// The sequences in the order of `listing`, for the hints: without those a shorter one stops
-    /// first, which are never reached.
+    /// The sequences in the order of `listing`, then the commands with what they do, for the
+    /// hints: without those a shorter one stops first, which are never reached.
     reached: Vec<(String, String)>,
 }
 
 impl Rules {
-    pub fn new(config: &ComposeConfig) -> Rules {
+    pub fn new(config: &ComposeConfig, commands: &[Command]) -> Rules {
         let custom: Vec<(String, String)> = config.sequences.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let list: Vec<(String, String)> = listing(&custom).into_iter().filter(|e| !e.text.is_empty()).map(|e| (e.keys, e.text)).collect();
+        let mut list: Vec<(String, String)> = listing(&custom).into_iter().filter(|e| !e.text.is_empty()).map(|e| (e.keys, e.text)).collect();
         let sequences: HashMap<String, String> = list.iter().cloned().collect();
+        // A sequence of the config wins over a widget's with the same keys
+        let commands: Vec<&Command> = commands.iter().filter(|c| !c.keys.is_empty() && !sequences.contains_key(&c.keys)).collect();
+        list.extend(commands.iter().map(|c| (c.keys.clone(), c.label.clone())));
+        let commands: HashMap<String, Command> = commands.into_iter().map(|c| (c.keys.clone(), c.clone())).collect();
         let reached = list.iter().filter(|(keys, _)| shadow(keys, list.iter().map(|(k, _)| k.as_str())).is_none()).cloned().collect();
         let mut prefixes = HashSet::new();
-        for keys in sequences.keys() {
+        for keys in sequences.keys().chain(commands.keys()) {
             for (at, _) in keys.char_indices().skip(1) {
                 prefixes.insert(keys[..at].to_string());
             }
         }
         let nanos = |secs: f64| (secs.max(0.0) * 1e9) as u64;
-        Rules { key: key(&config.key).unwrap_or(KEYS[0]), tap: nanos(config.tap), timeout: nanos(config.timeout), sequences, prefixes, reached }
+        Rules { key: key(&config.key).unwrap_or(KEYS[0]), tap: nanos(config.tap), timeout: nanos(config.timeout), sequences, commands, prefixes, reached }
     }
 
     /// What may come next in a sequence that has `typed` so far.
@@ -240,12 +262,12 @@ impl Rules {
     }
 
     pub fn len(&self) -> usize {
-        self.sequences.len()
+        self.sequences.len() + self.commands.len()
     }
 
     /// `keys` is a sequence, or the start of one.
     fn leads(&self, keys: &str) -> bool {
-        self.sequences.contains_key(keys) || self.prefixes.contains(keys)
+        self.sequences.contains_key(keys) || self.commands.contains_key(keys) || self.prefixes.contains(keys)
     }
 }
 
@@ -294,6 +316,8 @@ pub struct Verdict {
     pub kept: Kept,
     /// To type, in place of what was swallowed.
     pub text: Option<String>,
+    /// The keys of a widget's command (see `Command`): it's to be done.
+    pub command: Option<String>,
     /// The compose key came up: how that press went.
     pub press: Option<Press>,
 }
@@ -358,6 +382,8 @@ pub struct Engine {
     typed: Option<(String, u64)>,
     /// The keys swallowed while down: their release, and their repeating, are swallowed too.
     swallowed: Vec<u16>,
+    /// The keys of the command a sequence just ended with, for the verdict.
+    fired: Option<String>,
 }
 
 impl Engine {
@@ -393,6 +419,10 @@ impl Engine {
         let Some((typed, last)) = self.typed.as_mut() else { return text.to_string() };
         typed.push_str(text);
         *last = now;
+        if rules.commands.contains_key(typed.as_str()) {
+            self.fired = self.typed.take().map(|(keys, _)| keys);
+            return String::new();
+        }
         if let Some(out) = rules.sequences.get(typed.as_str()) {
             let out = out.clone();
             self.typed = None;
@@ -587,6 +617,8 @@ impl Engine {
                 }
             }
         }
+        // Both ways a sequence ends, its keys typed after the tap or before its release
+        verdict.command = self.fired.take();
         verdict
     }
 }
@@ -626,6 +658,7 @@ unsafe extern "C" {
     fn CGEventGetTimestamp(event: *mut c_void) -> u64;
     fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut c_void;
     fn CGEventKeyboardSetUnicodeString(event: *mut c_void, length: usize, string: *const u16);
+    fn CGEventPostToPid(pid: i32, event: *mut c_void);
     fn CFMachPortCreateRunLoopSource(allocator: *const c_void, port: *mut c_void, order: isize) -> *const c_void;
     fn CFRunLoopGetCurrent() -> *const c_void;
     fn CFRunLoopAddSource(run_loop: *const c_void, source: *const c_void, mode: *const c_void);
@@ -769,6 +802,54 @@ const LOCATE: f64 = 0.5;
 /// Where the last hints showed and what the app answered, oldest first, for `report`: the app
 /// and the place, never what was typed.
 static SHOWN: Mutex<VecDeque<(Instant, String)>> = Mutex::new(VecDeque::new());
+
+/// The widgets' commands (see `Command`), each with the generation of the widget that has it:
+/// those of a widget gone with a reload don't count.
+static COMMANDS: Mutex<Vec<(u64, Command)>> = Mutex::new(Vec::new());
+/// `[compose]` as `apply` last had it, to make the rules again when a widget's commands change.
+static CONFIG: Mutex<Option<ComposeConfig>> = Mutex::new(None);
+/// A widget has the keyboard (see `grab`).
+static GRAB: AtomicBool = AtomicBool::new(false);
+
+/// The commands of `widget` (of `generation`), in place of those it had: a sequence of each that
+/// sends its action to the widget instead of typing (`rustybar check` doesn't know of them; a
+/// sequence of the config with the same keys wins). Called by the widget when it starts.
+pub fn commands(generation: u64, widget: &str, list: Vec<Command>) {
+    {
+        let mut all = lock(&COMMANDS);
+        all.retain(|(g, c)| *g == generation && c.widget != widget);
+        all.extend(list.into_iter().map(|c| (generation, Command { widget: widget.to_string(), ..c })));
+    }
+    // Before `apply` at the start, which makes the rules with them; after it, again here
+    if let Some(config) = lock(&CONFIG).clone() {
+        make_rules(&config);
+    }
+}
+
+/// The rules from `config` and the commands of the widgets there are now.
+fn make_rules(config: &ComposeConfig) -> usize {
+    let generation = crate::app::current_gen();
+    let commands: Vec<Command> = lock(&COMMANDS).iter().filter(|(g, _)| *g == generation).map(|(_, c)| c.clone()).collect();
+    let rules = Rules::new(config, &commands);
+    let count = rules.len();
+    *lock(&RULES) = Some(Arc::new(rules));
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+    count
+}
+
+/// Gives the keyboard to the widget that asks for it (`on`), or back to the apps: while it has
+/// it, every key typed without ⌘ or ⌃ goes to the widget's `Widget::key` and not to the app in
+/// front; with ⌘ or ⌃ it's a shortcut, and goes on. True when the keys will come: the compose key
+/// is on, with its tap.
+pub fn grab(on: bool) -> bool {
+    GRAB.store(on, Ordering::SeqCst);
+    on && grabs()
+}
+
+/// A widget that takes the keyboard (see `grab`) gets the keys: the compose key's tap is on.
+pub fn grabs() -> bool {
+    WANTED.load(Ordering::SeqCst) && !TAP.load(Ordering::SeqCst).is_null()
+}
 
 fn note(what: String) {
     let mut shown = lock(&SHOWN);
@@ -1060,10 +1141,11 @@ pub fn apply(config: &ComposeConfig) {
     if cfg!(test) {
         return;
     }
-    let rules = Rules::new(config);
-    let about = format!("{}, {} sequences", rules.key.name, rules.len());
-    *lock(&RULES) = Some(Arc::new(rules));
-    GENERATION.fetch_add(1, Ordering::SeqCst);
+    *lock(&CONFIG) = Some(config.clone());
+    let count = make_rules(config);
+    let about = format!("{}, {count} sequences", key(&config.key).unwrap_or(KEYS[0]).name);
+    // A widget that had the keyboard is gone, or has it no more
+    GRAB.store(false, Ordering::SeqCst);
     MARK_WANTED.store(config.mark, Ordering::SeqCst);
     HINTS_WANTED.store(config.hints, Ordering::SeqCst);
     HINTS_AFTER.store(config.hints_after.max(0.0).to_bits(), Ordering::SeqCst);
@@ -1147,6 +1229,7 @@ fn start(ask: bool) {
             kept: Vec::new(),
             armed: None,
             told: None,
+            grabbed: Vec::new(),
         }));
         let events = [KEY_DOWN, KEY_UP, FLAGS_CHANGED].iter().chain(&MOUSE_DOWN).fold(0u64, |mask, kind| mask | 1 << kind);
         // kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault: it may swallow
@@ -1191,6 +1274,9 @@ struct State {
     armed: Option<u64>,
     /// What the bars were last told: the keys so far of the sequence that waits for more.
     told: Option<String>,
+    /// The keys down that went to a widget with the keyboard (see `grab`): their release goes
+    /// nowhere either, also once the widget has given the keyboard back.
+    grabbed: Vec<u16>,
 }
 
 unsafe extern "C" fn callback(proxy: *mut c_void, kind: u32, event: *mut c_void, info: *mut c_void) -> *mut c_void {
@@ -1226,6 +1312,9 @@ impl State {
         }
         let Some(rules) = self.rules.clone() else { return true };
         let (code, flags, stamp) = unsafe { (CGEventGetIntegerValueField(event, FIELD_CODE) as u16, CGEventGetFlags(event), CGEventGetTimestamp(event)) };
+        if let Some(pass) = unsafe { self.grab(kind, event, code, flags) } {
+            return pass;
+        }
         // When the key moved, in nanoseconds since the Mac started; now, for an event made without it
         let now = if stamp != 0 { stamp } else { unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) } };
         let text;
@@ -1267,6 +1356,39 @@ impl State {
         pass
     }
 
+    /// A key while a widget has the keyboard (see `grab`): to the widget, on the main thread,
+    /// and nowhere else. None for what isn't for it: a shortcut, a modifier, a click.
+    unsafe fn grab(&mut self, kind: u32, event: *mut c_void, code: u16, flags: u64) -> Option<bool> {
+        match kind {
+            KEY_DOWN if GRAB.load(Ordering::SeqCst) && flags & (COMMAND | CONTROL) == 0 => {
+                let repeat = unsafe { CGEventGetIntegerValueField(event, FIELD_REPEAT) } != 0;
+                let text = match &self.layout {
+                    Some(layout) => {
+                        let keyboard = unsafe { CGEventGetIntegerValueField(event, FIELD_KEYBOARD) };
+                        layout.text(code, flags, if keyboard > 0 { keyboard as u32 } else { unsafe { LMGetKbdType() as u32 } })
+                    }
+                    None => String::new(),
+                };
+                if !self.grabbed.contains(&code) {
+                    self.grabbed.push(code);
+                }
+                // Whatever the engine was waiting for is over
+                if self.engine.typed().is_some() {
+                    unsafe { self.forget() };
+                }
+                let key = crate::widgets::KeyPress { code, text, shift: flags & SHIFT != 0, repeat };
+                crate::runtime::post(move |app| app.pressed(key));
+                Some(false)
+            }
+            KEY_UP => {
+                let i = self.grabbed.iter().position(|c| *c == code)?;
+                self.grabbed.swap_remove(i);
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
     /// The time of a tap has passed with keys kept, or a sequence was left there.
     unsafe fn tick(&mut self) {
         let Some(deadline) = self.armed.take() else { return };
@@ -1304,6 +1426,10 @@ impl State {
         }
         if let Some(text) = &verdict.text {
             unsafe { type_text(proxy, text) };
+        }
+        if let Some(c) = verdict.command.as_ref().and_then(|keys| self.rules.as_ref()?.commands.get(keys)) {
+            let (widget, name) = (c.widget.clone(), c.action.clone());
+            crate::runtime::post(move |app| app.dispatch(crate::ui::Action::Widget { widget, name }, None, None));
         }
         if let Some(press) = verdict.press {
             let mut presses = lock(&PRESSES);
@@ -1355,6 +1481,24 @@ unsafe fn post(proxy: *mut c_void, event: *mut c_void) {
     }
 }
 
+/// Presses the key `code` with the modifiers of `flags` (`COMMAND`, `SHIFT`… and `FN` for an F
+/// key) in the app `pid`, down then up: a shortcut, as if typed. Marked as the tap's own, so that
+/// it gets by even while a widget has the keyboard. Any thread.
+pub fn press(pid: i32, code: u16, flags: u64) {
+    for down in [true, false] {
+        unsafe {
+            let event = CGEventCreateKeyboardEvent(std::ptr::null(), code, down);
+            if event.is_null() {
+                return;
+            }
+            CGEventSetFlags(event, flags);
+            CGEventSetIntegerValueField(event, FIELD_USER_DATA, OURS);
+            CGEventPostToPid(pid, event);
+            CFRelease(event);
+        }
+    }
+}
+
 /// Types `text`: key events that carry it, twenty UTF-16 units each at most.
 unsafe fn type_text(proxy: *mut c_void, text: &str) {
     let mut units: Vec<u16> = Vec::new();
@@ -1402,7 +1546,36 @@ mod tests {
         for (k, v) in extra {
             config.sequences.insert(k.to_string(), v.to_string());
         }
-        Rules::new(&config)
+        Rules::new(&config, &[])
+    }
+
+    #[test]
+    fn a_widget_sequence_does_its_command_and_types_nothing() {
+        let mut config = ComposeConfig::default();
+        config.sequences.insert("gq".into(), "mine".into());
+        let command = |keys: &str, action: &str| Command { keys: keys.into(), label: action.to_uppercase(), widget: "deck".into(), action: action.into() };
+        let rules = Rules::new(&config, &[command("vsc", "code"), command("gp", "gp"), command("gq", "never")]);
+        let mut t = Typist { engine: Engine::default(), rules, now: 1_000 * MS };
+        assert_eq!(t.compose(50), Outcome::Tap);
+        assert_eq!(t.key(9, "v"), Some(String::new()));
+        assert_eq!(t.key(1, "s"), Some(String::new()));
+        let verdict = t.down(8, NONE, "c");
+        assert_eq!((verdict.fate, verdict.text, verdict.command), (Fate::Swallow, None, Some("vsc".to_string())));
+        assert_eq!(t.up(8), Fate::Swallow);
+        assert!(t.engine.typed().is_none());
+        // Typed before the compose key is up, as typing fast
+        t.key_down();
+        assert_eq!(t.down(5, RCMD, "g").fate, Fate::Keep);
+        assert_eq!(t.down(35, RCMD, "p").fate, Fate::Keep);
+        let verdict = t.key_up();
+        assert_eq!((verdict.kept, verdict.command), (Kept::Drop, Some("gp".to_string())));
+        // The config's own sequence wins over a widget's with the same keys
+        t.compose(50);
+        t.key(5, "g");
+        assert_eq!(t.key(12, "q"), Some("mine".to_string()));
+        // The hints say what the commands do
+        let hints = t.rules.hints("");
+        assert!(hints.list.iter().any(|h| h.keys == "vsc" && h.texts == ["CODE"]));
     }
 
     /// An engine and its clock.

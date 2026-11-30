@@ -144,6 +144,14 @@ hints_ask = true          # an app of Electron or Chromium is asked to show its 
 # apps = ["com.example.game"]        # F1, F2… are standard keys while one of these is in front
 # media_apps = ["com.spotify.client"] # and the special features while one of these is
 #
+# [widgets.deck]          # not in the layout above: after now_playing in center, for the notch
+# apps = ["vscode", "guitarpro"]   # the Stream Deck profiles it has, in the notch while their
+#                         # app is in front and no Stream Deck is plugged in
+# compose = { vscode = "vsc", guitarpro = "gp" }   # the compose sequences that open them from the
+#                         # keyboard, from any app ("" for none)
+# with_stream_deck = false # in the notch with a Stream Deck plugged in too
+# hover = true            # under the mouse it grows with five commands and a dial
+#
 # [widgets.events]
 # soon = 30               # minutes before an event when its time turns yellow
 # sooner = 15             # peach

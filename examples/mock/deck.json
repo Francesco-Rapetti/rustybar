@@ -1,0 +1,383 @@
+{
+  "front": "vscode",
+  "stream_deck": false,
+  "vscode": {
+    "owner": "mock-window",
+    "active": true,
+    "workspace": "harbor-api",
+    "folder": "harbor-api",
+    "git": {
+      "branch": "feature/checkout",
+      "upstream": true,
+      "ahead": 1,
+      "behind": 0,
+      "changes": 3
+    },
+    "problems": {
+      "e": 0,
+      "w": 3
+    },
+    "unsaved": 2,
+    "debug": {
+      "count": 0,
+      "name": "",
+      "paused": false
+    },
+    "terminals": {
+      "count": 2,
+      "index": 0,
+      "name": "zsh"
+    },
+    "editor": {
+      "file": "checkout.ts",
+      "tabs": 5,
+      "index": 2
+    },
+    "running": [],
+    "slots": [
+      {
+        "scriptId": "git",
+        "status": "idle",
+        "image": "deck/git.svg"
+      },
+      {
+        "scriptId": "sync",
+        "status": "idle",
+        "image": "deck/sync.svg"
+      },
+      {
+        "scriptId": "problems",
+        "status": "idle",
+        "image": "deck/problems.svg"
+      },
+      {
+        "scriptId": "unsaved",
+        "status": "idle",
+        "image": "deck/unsaved.svg"
+      },
+      {
+        "scriptId": "tsc",
+        "status": "idle",
+        "image": "deck/tsc.svg"
+      },
+      {
+        "scriptId": "debug",
+        "status": "idle",
+        "image": "deck/debug.svg"
+      },
+      {
+        "scriptId": "palette",
+        "status": "idle",
+        "image": "deck/palette.svg"
+      },
+      {
+        "scriptId": "nav-scripts",
+        "status": "idle",
+        "image": "deck/nav-scripts.svg"
+      },
+      {
+        "scriptId": "terminal",
+        "status": "idle",
+        "image": "deck/terminal.svg"
+      }
+    ],
+    "fixed": {
+      "align": {
+        "scriptId": "align",
+        "status": "idle",
+        "image": "deck/align.svg"
+      }
+    },
+    "palette": {
+      "bg": "#1e1e2e",
+      "mantle": "#181825",
+      "crust": "#11111b",
+      "surface": "#313244",
+      "overlay": "#6c7086",
+      "subtext": "#a6adc8",
+      "text": "#cdd6f4",
+      "yellow": "#f9e2af",
+      "green": "#a6e3a1",
+      "red": "#f38ba8",
+      "blue": "#89b4fa"
+    }
+  },
+  "projects": [
+    {
+      "name": "harbor-api",
+      "path": "/Users/example/Developer/harbor-api"
+    },
+    {
+      "name": "lumen-web",
+      "path": "/Users/example/Developer/lumen-web"
+    },
+    {
+      "name": "pocket-notes",
+      "path": "/Users/example/Developer/pocket-notes"
+    },
+    {
+      "name": "tide-cli",
+      "path": "/Users/example/Developer/tide-cli"
+    },
+    {
+      "name": "atlas-docs",
+      "path": "/Users/example/Developer/atlas-docs"
+    }
+  ],
+  "guitarpro": {
+    "running": true,
+    "ax": true,
+    "title": "Harbor Lights - Guitar Pro 8",
+    "items": {
+      "play": [
+        true,
+        false,
+        "Play"
+      ],
+      "start": [
+        true,
+        false,
+        "start"
+      ],
+      "loop": [
+        true,
+        true,
+        "loop"
+      ],
+      "metronome": [
+        true,
+        false,
+        "metronome"
+      ],
+      "countin": [
+        true,
+        true,
+        "countin"
+      ],
+      "first": [
+        true,
+        false,
+        "first"
+      ],
+      "last": [
+        true,
+        false,
+        "last"
+      ],
+      "barPrev": [
+        true,
+        false,
+        "barPrev"
+      ],
+      "barNext": [
+        true,
+        false,
+        "barNext"
+      ],
+      "secPrev": [
+        true,
+        false,
+        "secPrev"
+      ],
+      "secNext": [
+        true,
+        false,
+        "secNext"
+      ],
+      "trackPrev": [
+        true,
+        false,
+        "trackPrev"
+      ],
+      "trackNext": [
+        true,
+        false,
+        "trackNext"
+      ],
+      "multitrack": [
+        true,
+        true,
+        "multitrack"
+      ],
+      "fretboard": [
+        true,
+        false,
+        "fretboard"
+      ],
+      "piano": [
+        true,
+        false,
+        "piano"
+      ],
+      "zoomIn": [
+        true,
+        false,
+        "zoomIn"
+      ],
+      "zoomOut": [
+        true,
+        false,
+        "zoomOut"
+      ],
+      "quarter": [
+        true,
+        false,
+        "quarter"
+      ],
+      "eighth": [
+        true,
+        true,
+        "eighth"
+      ],
+      "sixteenth": [
+        true,
+        false,
+        "sixteenth"
+      ],
+      "dot": [
+        true,
+        false,
+        "dot"
+      ],
+      "triplet": [
+        true,
+        false,
+        "triplet"
+      ],
+      "rest": [
+        true,
+        false,
+        "rest"
+      ],
+      "tie": [
+        true,
+        false,
+        "tie"
+      ],
+      "undo": [
+        true,
+        false,
+        "undo"
+      ],
+      "redo": [
+        false,
+        false,
+        "redo"
+      ],
+      "save": [
+        true,
+        false,
+        "save"
+      ],
+      "insertBar": [
+        true,
+        false,
+        "insertBar"
+      ],
+      "deleteBeat": [
+        true,
+        false,
+        "deleteBeat"
+      ],
+      "bend": [
+        true,
+        false,
+        "bend"
+      ],
+      "hammer": [
+        true,
+        false,
+        "hammer"
+      ],
+      "slide": [
+        true,
+        false,
+        "slide"
+      ],
+      "palmMute": [
+        true,
+        false,
+        "palmMute"
+      ],
+      "vibrato": [
+        true,
+        false,
+        "vibrato"
+      ],
+      "deadNote": [
+        true,
+        false,
+        "deadNote"
+      ],
+      "letRing": [
+        true,
+        false,
+        "letRing"
+      ],
+      "harmonic": [
+        true,
+        false,
+        "harmonic"
+      ]
+    },
+    "speed": [
+      false,
+      "100%"
+    ],
+    "tracks": {
+      "overview": true,
+      "multi": false,
+      "current": "1. Lead Gtr",
+      "rows": [
+        [
+          1,
+          "Lead Gtr",
+          true
+        ],
+        [
+          2,
+          "Rhythm Gtr",
+          true
+        ],
+        [
+          3,
+          "Bass",
+          true
+        ],
+        [
+          4,
+          "Drums",
+          true
+        ]
+      ]
+    },
+    "guitars": false
+  },
+  "scores": [
+    {
+      "name": "Harbor Lights",
+      "path": "/Users/example/Music/Tabs/Harbor Lights.gp",
+      "folder": "Tabs"
+    },
+    {
+      "name": "Paper Kites Etude",
+      "path": "/Users/example/Music/Tabs/Paper Kites Etude.gp",
+      "folder": "Tabs"
+    },
+    {
+      "name": "Slow Tide",
+      "path": "/Users/example/Music/Tabs/Slow Tide.gp",
+      "folder": "Tabs"
+    },
+    {
+      "name": "Blue Hour Riff",
+      "path": "/Users/example/Music/Tabs/Blue Hour Riff.gp",
+      "folder": "Tabs"
+    },
+    {
+      "name": "Morning Scales",
+      "path": "/Users/example/Music/Tabs/Morning Scales.gp",
+      "folder": "Tabs"
+    }
+  ]
+}

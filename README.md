@@ -23,6 +23,7 @@ processes a minute.
 | `battery` | The charge, with an icon for its state; while it charges and the bar has room, how long it takes and at what time it's full or at its limit (`25 min · 18:45`) | A dashboard: the state, with how long the charge takes and when it ends, and a bar of the charge that marks the limit, the Charge Limit (macOS 26.4+) as a slider with its steps and Charge to Full Now; tiles for the maximum capacity and the condition, the cycles against the ones the battery is made for, the temperature and the power the Mac draws; the adapter while one is plugged in; Battery settings |
 | `devices` | The batteries of the mice, trackpads, keyboards, controllers and headphones that run low, or of the kinds you pin, side by side: the kind, a short name, a small bar and the level, colored by how full it is, and a bolt while it charges, with how long until it's full and at what time where the bar has room (`47 min · 15:52`, from how fast its level goes up); one asleep behind its receiver stays dimmed. Not in the default layout | A tile for each connected device: its kind, name, maker, how it's connected, whether it charges and when it will be full, the level big and as a bar (one for each half of a split keyboard, each earbud and the case), tinted when it runs low; then the others, and Bluetooth settings |
 | `fn_keys` | A mark while F1, F2… are standard function keys (so that play/pause, volume and brightness want fn), where you choose: a pill like the fn key, a dot, fn beside the Apple logo or in the notch's island, an F after AeroSpace's workspaces, a tab at the edge of the screen. Hidden the rest of the time; a click switches back. Not in the default layout | — (under the mouse, the key or the dot grows with a switch) |
+| `deck` | On a screen with a notch, while VS Code or Guitar Pro is in front and no Stream Deck is plugged in, that app's Stream Deck profile in the notch: around it the app's state (VS Code: the branch with how far ahead and behind, problems, unsaved files, a bug while it debugs; Guitar Pro: the score and the track, loop, metronome and count-in, and whether it plays), and the music's sign if something plays; with the app behind, what goes on in it (a task or a script that runs, a score that plays), also as a pill on a screen with no notch. Under the mouse it grows with five commands and a dial; a compose sequence opens it from the keyboard, whichever app is in front (see [Deck](#deck)). Not in the default layout: after `now_playing` in `center` | The whole deck: the profile's pages as tabs, ten keys on each, and the dials (‹ › turn one, its middle pushes it); opened from the keyboard, every key and dial has a key of its own |
 | `clock` | Date and time in the language and format of your Mac | A calendar that scrolls through the months without end; a click on a day opens it in Calendar |
 | `audio` | The output and the input in use, with the battery of Bluetooth devices and the volume of each: the pill has a part for the output and one for the input, with a line along its bottom as long as the volume, and a drag across a part changes it (`volume` picks another look: `veil` fills the part that far under the text, `solid` fills it with the accent, `mark` is a lighter veil that ends with a line, `slider` puts a slider after each device, `none` shows no volume); the sliders are the first thing to go when the bar has no room; the Mac's own speakers and microphone, or both halves of a headset, show as one pill, whole, with the output's volume along its bottom half and the microphone's, in another color, along its top one (a drag across a half changes that one) | A dashboard: the output and input volume, each with its level and a slider; tiles for the devices to switch to and for the paired Bluetooth headphones and speakers to connect or disconnect |
 | `network` | The VPN, then the Wi-Fi network and its band, or Ethernet; the icon turns yellow or red when there's no connection | A dashboard: on top Wi-Fi on and off with the nearby networks to join as tiles (the password is asked once and kept in the keychain) and the wired services with a switch; under them the connection with its signal (or Ethernet's link speed), download and upload with the last 30 seconds as a graph and the VPN; then Details, closed until clicked: on Wi-Fi the link rate and generation, channel, band and width, signal-to-noise and security, then local and public IP, router with its ping, provider, DNS, MAC address and IPv6, each copied with a click |
@@ -70,11 +71,12 @@ function keys from Keyboard Settings' notification, what plays from the
 notifications of Music and Spotify, the sound from CoreAudio
 listeners, the batteries of the devices from powerd's notifications and IOKit's (a receiver
 plugged in or out), the network from the System Configuration store, the calendars from EventKit,
-WhatsApp's chats from the file its app writes them to, Home Assistant from its WebSocket API, Docker from the `/events` stream of its Engine API, the clock
+WhatsApp's chats from the file its app writes them to, VS Code's state for `deck` from the file its Galleon Dev Deck extension writes, a Stream Deck plugged in or out from IOKit, Home Assistant from its WebSocket API, Docker from the `/events` stream of its Engine API, the clock
 from a timer aligned to the minute. What has no event is read in-process on a timer: CPU, GPU and
 memory every 2 seconds, the Dock badges every 2 seconds (through Accessibility), the batteries
-behind a receiver or a cable every 5 minutes while one is plugged in, and only while
-their popups are open the network's traffic and Wi-Fi link every second and, with its details
+behind a receiver or a cable every 5 minutes while one is plugged in, Guitar Pro's menus every 1.5
+seconds while it's in front with `deck` (only what the notch shows) or plays behind, and only while
+their popups are open Guitar Pro's every half second, the network's traffic and Wi-Fi link every second and, with its details
 open, a ping to the router every 5, the battery's temperature and power every 2 seconds, and the
 disks every 10. The bar is redrawn only when a value changes.
 
@@ -681,6 +683,89 @@ the keyboards follow), and Keyboard Settings' notification says when it changes:
 process. Switching also writes the preference Keyboard Settings shows and posts that
 notification, so the settings follow.
 
+### Deck
+
+The Stream Deck's profiles for VS Code and Guitar Pro, for when the MacBook is on its own: in the
+notch, so they take no room in the bar. It isn't in the default layout; put it right after
+`now_playing` in `center`:
+
+```toml
+[layout]
+center = ["now_playing", "deck"]
+
+[widgets.deck]
+apps = ["vscode", "guitarpro"]                 # the profiles it has; both by default
+compose = { vscode = "vsc", guitarpro = "gp" } # the compose sequences that open them ("" for none)
+with_stream_deck = false                       # in the notch while a Stream Deck is plugged in too
+hover = true                                   # under the mouse it grows with five commands
+```
+
+While one of the two apps is in front, the notch shows it: the app's icon and its state either
+side of the notch, and, if something plays, the sign of the music at the end (the music's island
+comes back with another app in front; a call keeps the notch). Under the mouse it grows with five
+commands (VS Code: Git, sync, problems, save all, the terminal; Guitar Pro: play, from the start,
+loop, metronome and half speed) and a dial (the editor's tabs, the bars). A click opens the whole
+deck: the profile's pages as tabs, ten keys on each, and the dials under them, ‹ › to turn one and
+its middle to push it.
+
+What goes on shows with the app behind too, in the bar as it is: a task of VS Code's (one of the
+extension's keys that runs, like the type check or align with main, an npm script, a debug
+session) or Guitar Pro playing. The notch then keeps the app's icon with the task's name (`+2` for
+two more) and a ring that turns, or bars while the score plays; next to the music's island, the
+icon in its ring goes in the island's right wing; on a screen with no notch it's a pill, which a
+click opens as the deck. A task that ends shows ✓, ✕ or – (stopped) for 6 seconds, even while
+others go on. With the app in front the same sign and name sit right of the notch. Two limits: the
+extension says a release runs only while it's on its release page, and Guitar Pro, which has no
+events, is followed behind only if it was in front once since the bar started.
+
+| Page | Keys |
+| --- | --- |
+| VS Code · Home | The extension's own keys, as the Stream Deck shows them: Git, sync, problems, unsaved files, the type check, debug, the command palette, the scripts, the terminals, align with main |
+| VS Code · Debug | Start or continue, step over, into, out, stop, breakpoint (the profile's shortcuts), the projects, align |
+| VS Code · Editor | Explorer, search, source control, the panel, back, forward, the projects |
+| VS Code · Projects | The folders and workspaces VS Code opened last: a click opens one |
+| Guitar Pro · Practice | Play, from the start, loop, metronome, half speed, the guitars alone in the multitrack view, multitrack, count-in, first and last bar |
+| Guitar Pro · Writing | Quarter, eighth and sixteenth, dot, triplet, rest, tie, undo, redo, save |
+| Guitar Pro · Effects | Bend, hammer-on, slide, palm mute, vibrato, dead note, harmonic, let ring, insert a bar, delete a beat |
+| Guitar Pro · Recent | The scores Guitar Pro opened last: a click opens one |
+
+VS Code's dials are the problems, Git, the terminals and the editor's tabs; Guitar Pro's the bars,
+the sections and the tracks. A key that can't do anything now is dimmed, one that's on lit, one
+whose task runs ringed (a press stops it).
+
+From the keyboard: a tap of the compose key and `vsc` (VS Code) or `gp` (Guitar Pro) opens the
+deck, from any app, with VS Code or Guitar Pro in front or not, also on a screen with no notch (as
+a pill). Then every key goes to the deck, and each key of the page shows the key that presses it:
+
+| Key | |
+| --- | --- |
+| `1`…`9`, `0` | The ten keys of the page |
+| ⇥, ⇧⇥ | The next page, the one before |
+| ↑ ↓ | The dial before or after (ringed): all of them in turn, left to right and then down |
+| ← → | Turns it |
+| ↩ | Pushes it |
+| esc | Closes the deck |
+
+It closes, and gives the keys back, with esc, a click elsewhere, another app in front, or 30
+seconds without a key. Shortcuts with ⌘ or ⌃ still go to the app. The sequences need the compose
+key on (see [Compose key](#compose-key)), and are in its list with the others.
+
+VS Code needs the Galleon Dev Deck extension, the one the Stream Deck plugin talks to: RustyBar
+reads the state it writes (`~/.galleon-deck`, as soon as it changes) and gives it commands the same
+way, for the window it's in; the Debug and Editor keys send the shortcuts the profile sends.
+Guitar Pro has no such way: RustyBar presses its menu items and reads which are ticked and its
+window through Accessibility, every 1.5 seconds while it's in front, every half second with the
+deck open, and never in between. The Stream Deck (an Elgato, or a Galleon 100 SD's keys) is
+found through IOKit when it's plugged in or out.
+
+`rustybar msg trigger deck keyboard=1 app=vscode` (or `app=guitarpro`) opens a deck from the
+keyboard as its sequence does, for a binding of AeroSpace or another app; `key=` then presses one
+(`1`…`0`, `tab`, `shift-tab`, `up`, `down`, `left`, `right`, `return`, `esc`) and `page=` shows
+one. With the made-up data `app=` picks the app in front (`none` for neither),
+`stream_deck=1` plays a Stream Deck plugged in, `task=` runs one of the extension's keys (`tsc`,
+`align`…) or a script by name (`none` stops them all), `end=` ends one with `result=success`,
+`error` or `canceled`, and `playing=1` or `0` plays or stops Guitar Pro.
+
 ### Docker
 
 The `docker` widget finds the Engine API socket of Docker Desktop, OrbStack, colima, Rancher
@@ -771,6 +856,10 @@ hints_ask = true    # an app made with Electron or Chromium is asked for its pag
 e = "ę"             # one of those above, changed
 "'e" = ""           # one of those above, removed
 ```
+
+Widgets can add sequences that do something instead of typing: `deck`'s `vsc` and `gp` open
+its decks (see [Deck](#deck)). They show in the hints with the others, and one of yours with the
+same keys wins.
 
 The [settings window](#settings-window) has a page for all of it, with every sequence in a row
 to change or remove and a field to try them in.

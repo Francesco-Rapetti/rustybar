@@ -96,11 +96,13 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   (`rustybar.rs`, `compose.rs` per il tasto Compose, `aerospace.rs` con i bordi, `other.rs`). Dati finti: `<mock>/settings/`.
 - `widgets/`: un file per widget, registrato in `widgets::create` (più `hid.rs`, i protocolli HID
   dei ricevitori per `devices`, `call.rs` e `meet.rs`, le chiamate per `now_playing`, con
-  l'estensione del browser in `extension/`, e `wa.rs`, il database e l'invio per `whatsapp`). Il trait `Widget` ha `start`,
+  l'estensione del browser in `extension/`, `wa.rs`, il database e l'invio per `whatsapp`, e
+  `vscode.rs` e `guitarpro.rs`, le due app di `deck`). Il trait `Widget` ha `start`,
   `bar`, `popup`, `peek`, `notice`, `ready`, `action(name, value, cx)`, `input(name, text, submit, cx)` (il testo di un
-  `Kind::Input`) ed `event` (`Wake`,
+  `Kind::Input`), `key` (i tasti presi con `Cx::grab_keys`) ed `event` (`Wake`,
   `ScreensChanged`, `Trigger`, `PopupOpened`, `PopupClosed`, `PeekOpened`, `PeekClosed`). `Cx` dà
-  `redraw`, `close_popup`, `notice`, `after`, `every`,
+  `redraw`, `close_popup`, `open_popup`, `notice`, `grab_keys` (ogni tasto senza ⌘ né ⌃ al widget,
+  dal tap del tasto Compose: `compose::grab`), `after`, `every`,
   `background` (lavoro su un thread, risultato sul main thread) e `handle` (per i thread lunghi:
   `send` e `alive`, che diventa falso al reload). `Rx` dà `pill`, `popup`, `section`, `detail`,
   `row_button`, `action`, `toggle_popup`, `compact` (la forma intera non ci sta, vedi `fit.rs`),
@@ -1325,6 +1327,72 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   tenuto su una chiamata a CoreAudio) è separato da `VOLUMES`. Sulla barra vera dal 25/11/2026,
   22:00: default giusti all'avvio. Da provare con l'utente: il cambio dal popup (non fatto qui:
   cambia lo stato del Mac).
+- `deck` (chiesto dall'utente il 30/11/2026: i profili dello Stream Deck per VS Code e Guitar Pro
+  nel notch quando lo Stream Deck non c'è; scelte sue fra quattro mockup: C a riposo, B al clic, D
+  da tastiera con compose `vsc` e `gp`, ogni tasto del deck con un tasto suo). Un widget del gruppo
+  `center`, dopo `now_playing`: con VS Code o Guitar Pro davanti e nessuno Stream Deck (Elgato
+  `0x0FD9` "Stream Deck", o i tasti del Galleon 100 SD, Corsair `0x2B18`; `hid::Watch::of` con
+  i produttori, poi `iokit::services`) è l'isola: icona dell'app e stato ai lati (branch, ↑↓,
+  problemi, non salvati, debug; spartito e traccia, L M C, riproduzione) più il segno della musica
+  (`now_playing::island_mark`: `now_playing` lascia l'isola, `deck::holds_notch` per generazione, e
+  sullo schermo col notch non ha neanche la pill; una chiamata vince). Peek con cinque comandi
+  tondi e una manopola; popup col deck intero: pagine a schede, 10 tasti 64×64, manopole (‹ ›,
+  centro = premi). Da tastiera: `compose::commands` (sequenze dei widget: azione invece di testo,
+  nei suggerimenti con le altre, una della config con gli stessi tasti vince), poi
+  `Cx::grab_keys`: il tap manda al widget ogni tasto senza ⌘/⌃ (`Widget::key`, `KeyPress`); 1–0,
+  ⇥/⇧⇥, ↑↓ la manopola prima o dopo (tutte in fila: col salto di una riga quelle a destra della
+  griglia 2×2 non si raggiungevano, l'ha visto l'utente), ←→ gira, ↩ premi, esc; si chiude a esc, clic fuori, altra app davanti, 30 s
+  senza tasti. Senza notch, da tastiera, una pill per il popup.
+  VS Code (`vscode.rs`): lo stato del ponte dell'estensione Galleon Dev Deck
+  (`~/.galleon-deck/state.json`, kqueue con `wa::watch_files`; le immagini dei tasti sono data URI
+  e diventano file in `Caches/rustybar/deck`), comandi come il plugin (`cmd/*.json` per la finestra
+  `owner`: slot, o i comandi permessi delle manopole), le pagine Debug ed Editor con le scorciatoie
+  del profilo (`compose::press`, con l'app davanti), progetti recenti dallo `state.vscdb`.
+  Guitar Pro (`guitarpro.rs`): voci di menu premute e lette con Accessibilità (abilitata,
+  spuntata, titolo: Play cambia nome mentre suona), velocità ×0,5, sole chitarre nella
+  multitraccia, spartiti recenti dalle preferenze; un thread suo, letture ogni 1,5 s con l'app
+  davanti (solo ciò che dice l'isola), 0,5 s col deck aperto, e solo con uno schermo col notch o
+  dalla tastiera. Icone di Guitar Pro in SVG disegnate dal codice (come il plugin), in cache.
+  Imparato: le immagini dell'estensione nei dati finti erano ancora data URI (NSImage dà niente:
+  vanno decodificate); CoreSVG disegna anche `<text>`; il popup dell'isola è largo almeno quanto
+  l'isola e la griglia (`columns`) dà alle celle tutta la larghezza (anche con `width`): il deck
+  sta in mezzo in una colonna `Align::Center`. Provato coi dati finti sulla barra di prova col notch
+  vero (`examples/mock/deck.json`, immagini dell'estensione in `deck/`; `msg trigger deck app=…
+  keyboard=1 key=… page=…`): isola a riposo, peek, popup di tutte le pagine delle due app, modo
+  tastiera con i numeri, ⇥ e ↓. Dal vero sulla barra di prova (solo `deck`, compose su ⌥ destro
+  per non toccare quello della barra vera, tasti mandati a livello HID): ⌥ `v` `s` `c` apre il
+  deck di VS Code coi dati veri del ponte, ⇥ e ↓ vanno al deck e non all'app davanti, esc lo
+  chiude e rende i tasti; 19 MB, 0,03% CPU, 0 processi in 30 s. Non provati, perché agiscono
+  sulle app dell'utente: i tasti e le manopole di VS Code, tutto Guitar Pro dal vero (non era
+  aperto), uno Stream Deck vero che arriva e va. Sulla barra vera dal 30/11/2026, 11:05 (build
+  dell'albero di lavoro, col lavoro non committato di un'altra sessione su `caret.rs` e i
+  suggerimenti; nei dotfiles `center = ["now_playing", "deck", "whatsapp", …]`): con VS Code
+  davanti l'isola col branch, "fn" e il segno della musica; l'utente l'ha usato da tastiera
+  (pagina Progetti, manopole). Misure solo con l'utente al lavoro: 35–38 MB in 2 processi,
+  1–1,6% CPU, 0 processi; un `sample` di 10 s dà il grosso a `fn_keys` (modo dei tasti F a ogni
+  cambio fra VS Code e un'altra app, ~130 ms) e al disegno, non al deck. Da rimisurare a riposo.
+  Ciò che è in corso anche con l'app dietro (chiesto dall'utente lo stesso giorno: «se qualche
+  azione è in esecuzione, ad esempio un comando, lo stato deve essere mostrato nella barra da
+  chiusa»): un task di VS Code (`vscode::State::tasks`: slot e fissi `running`, script di
+  `running` senza doppioni, la sessione di debug; nomi con `vscode::label`) o Guitar Pro che suona.
+  Con l'app dietro l'isola resta al deck (`behind`): icona, nome del task (`+N` per gli altri) e
+  un anello che gira (`Kind::Spinner`, un `CAShapeLayer` che ruota nel window server, come
+  `Kind::Bars`), o le barre per lo spartito; accanto all'isola della musica l'icona nell'anello va
+  nella sua ala destra (`deck::island_mark`, `MARK` per generazione; anche `MUSIC` di
+  `now_playing` ora per generazione: un reload senza `now_playing` lasciava il suo segno); senza
+  notch una pill nel gruppo `center` (il clic apre il deck). Un task finito: ✓ ✕ – per 6 s
+  (`DONE`), anche mentre altri girano, da `outcome` del ponte (id e `ts` in ms; vale se il task
+  c'era e non c'è più, e l'esito ha meno di 60 s). Con l'app davanti, segno e nome nell'ala destra.
+  Guitar Pro si legge anche da dietro finché suona (`gp_wanted`), ma solo se è stato davanti dopo
+  l'avvio: non ha eventi. Una release l'estensione la dice solo sulla sua pagina delle release.
+  Dati finti: `msg trigger deck task=<slot|script|none> end=<id> result=success|error|canceled
+  playing=1|0`. Provato coi dati finti sulla barra di prova col notch (deck da solo e accanto alla
+  musica: in corso, due in corso, errore, successo con un altro che gira, via dopo 6 s, Guitar
+  Pro dietro) e senza notch con un ritocco temporaneo di `display.rs` (tolto): pill in corso,
+  finito, Guitar Pro. Con un task in corso 15 MB, 0,03% CPU, 0 processi in 30 s. Sulla barra
+  vera dal 30/11/2026, 11:51 (stessa base dell'installazione di prima): 31 MB in 2 processi,
+  0,52% CPU nel primo minuto, 0 processi. Da provare con l'utente: un task vero (type check,
+  script, debug), un esito vero, Guitar Pro che suona dietro.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

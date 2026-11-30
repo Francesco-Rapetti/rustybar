@@ -234,6 +234,8 @@ pub struct App {
     pub popup: Option<Popup>,
     pub peek: Option<Peek>,
     hints: Option<Hints>,
+    /// The widget that has the keyboard (see `Cx::grab_keys`).
+    grab: Option<String>,
     /// The pill under the mouse in a bar: its display and its widget.
     hovered_pill: Option<(u32, String)>,
     /// Counts the mouse's comings and goings on the pills: a pending grow for an older one
@@ -347,6 +349,7 @@ pub fn start(mtm: MainThreadMarker) {
         popup: None,
         peek: None,
         hints: None,
+        grab: None,
         hovered_pill: None,
         peek_ticket: 0,
         leave_ticket: 0,
@@ -465,6 +468,7 @@ impl App {
         self.close_popup();
         self.drop_peek();
         self.hints = None;
+        self.grab = None;
         self.generation = GEN.fetch_add(1, Ordering::Relaxed) + 1;
         self.slots.clear();
         crate::gfx::trim_cache(0);
@@ -564,8 +568,52 @@ impl App {
                         field.focus();
                     }
                 }
+                Effect::Grab(on) => {
+                    if on {
+                        self.grab = crate::compose::grab(true).then(|| widget.to_string());
+                    } else if self.grab.as_deref() == Some(widget) {
+                        self.grab = None;
+                        crate::compose::grab(false);
+                    }
+                }
+                // Once the bar is drawn with what the widget changed: it may be what makes it the
+                // island
+                Effect::Open => {
+                    let widget = widget.to_string();
+                    runtime::after(0.0, move |app| {
+                        if app.dirty {
+                            app.render();
+                        }
+                        if app.popup.as_ref().is_some_and(|p| p.widget == widget) {
+                            return;
+                        }
+                        if let Some(display) = app.shown_on(&widget) {
+                            app.open_popup(&widget, display);
+                        }
+                    });
+                }
             }
         }
+    }
+
+    /// A key typed while a widget has the keyboard (see `Cx::grab_keys`), from the compose key's
+    /// event tap.
+    pub fn pressed(&mut self, key: crate::widgets::KeyPress) {
+        let Some(widget) = self.grab.clone() else {
+            // Taken back already: the tap lets the next keys go
+            crate::compose::grab(false);
+            return;
+        };
+        self.with_slot(&widget, |w, cx| w.key(&key, cx));
+        self.dirty = true;
+    }
+
+    /// The screen to open `widget`'s popup on: the one under the mouse if it's the island or has
+    /// a pill there, else the first where it does.
+    fn shown_on(&self, widget: &str) -> Option<u32> {
+        let shows = |b: &&Bar| b.island.as_ref().is_some_and(|i| i.widget == widget) || b.items.contains_key(widget);
+        let mouse = self.mouse_display();
+        self.bars.iter().filter(shows).find(|b| b.display.id == mouse).or_else(|| self.bars.iter().find(shows)).map(|b| b.display.id)
     }
 
     pub fn broadcast(&mut self, event: &Event) {

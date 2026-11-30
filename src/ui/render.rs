@@ -558,6 +558,7 @@ impl Surface {
                 sh.setCornerRadius(s.radius);
             }
             Kind::Bars { color } => layout_bars(entry, &layer, *color, laid.w, laid.h, motion, scale),
+            Kind::Spinner { color } => layout_spinner(entry, &layer, *color, laid.w, laid.h, motion, scale),
             // The app's text field is over it, with what's typed; under it, while there's nothing,
             // what it's for
             Kind::Input { text, placeholder, font, dim, .. } => {
@@ -1310,6 +1311,50 @@ fn layout_bars(entry: &mut Entry, layer: &CALayer, color: Rgba, w: f64, h: f64, 
     }
 }
 
+/// The ring of `Kind::Spinner`, in the middle of `w`×`h`: three quarters of it, turning once a
+/// second at 30 frames a second at most; with `motion` off it stands still.
+fn layout_spinner(entry: &mut Entry, layer: &CALayer, color: Rgba, w: f64, h: f64, motion: bool, scale: f64) {
+    let d = w.min(h).max(0.0);
+    let line = (d / 7.0).max(1.5);
+    let ring = match entry.parts.get("spinner").cloned().and_then(|l| l.downcast::<CAShapeLayer>().ok()) {
+        Some(ring) => ring,
+        None => {
+            let ring = CAShapeLayer::new();
+            ring.setContentsScale(scale);
+            ring.setFillColor(None);
+            ring.setLineCap(unsafe { kCALineCapRound });
+            ring.setStrokeEnd(0.75);
+            layer.addSublayer(&ring);
+            entry.parts.insert("spinner", Retained::into_super(ring.clone()));
+            ring
+        }
+    };
+    let path = CGMutablePath::new();
+    let r = (d - line) / 2.0;
+    unsafe { CGMutablePath::add_arc(Some(&path), std::ptr::null(), d / 2.0, d / 2.0, r.max(0.0), 0.0, std::f64::consts::TAU, false) };
+    transaction(false, 0.0, || {
+        ring.setFrame(rect((w - d) / 2.0, (h - d) / 2.0, d, d));
+        ring.setLineWidth(line);
+        ring.setStrokeColor(Some(&color.cg()));
+        ring.setPath(Some(&path));
+    });
+    let turning = unsafe { ring.animationForKey(ns_string!("spin")) }.is_some();
+    if motion && !turning {
+        let anim = CABasicAnimation::animationWithKeyPath(Some(ns_string!("transform.rotation.z")));
+        unsafe {
+            anim.setFromValue(Some(&NSNumber::new_f64(0.0)));
+            anim.setToValue(Some(&NSNumber::new_f64(std::f64::consts::TAU)));
+        }
+        anim.setDuration(1.0);
+        anim.setRepeatCount(f32::INFINITY);
+        anim.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.0, 0.0, 1.0, 1.0)));
+        anim.setPreferredFrameRateRange(CAFrameRateRange::new(15.0, 30.0, 30.0));
+        ring.addAnimation_forKey(&anim, Some(ns_string!("spin")));
+    } else if !motion && turning {
+        ring.removeAnimationForKey(ns_string!("spin"));
+    }
+}
+
 /// A `w`×`h` rectangle with each corner as round as `corners` says.
 fn rounded_rect(w: f64, h: f64, corners: Corners) -> CFRetained<CGMutablePath> {
     let [tl, tr, br, bl] = corners;
@@ -1462,6 +1507,7 @@ fn kind_tag(kind: &Kind) -> &'static str {
         Kind::Scroll { .. } => "scroll",
         Kind::Skeleton => "skeleton",
         Kind::Bars { .. } => "bars",
+        Kind::Spinner { .. } => "spinner",
         Kind::Input { .. } => "input",
     }
 }

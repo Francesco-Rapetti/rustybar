@@ -60,6 +60,7 @@ impl Layout {
             Kind::Skeleton => (40.0, 12.0),
             Kind::Input { font, .. } => (120.0, gfx::measure_text("Ag", font).height().ceil() + 2.0),
             Kind::Bars { .. } => (super::render::BARS_WIDTH, 14.0),
+            Kind::Spinner { .. } => (14.0, 14.0),
             Kind::Scroll { max_height, .. } => {
                 let (cw, ch) = node
                     .children

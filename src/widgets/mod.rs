@@ -19,12 +19,14 @@ pub mod battery;
 pub mod call;
 pub mod claude;
 pub mod clock;
+pub mod deck;
 pub mod devices;
 pub mod docker;
 pub mod events;
 pub mod fn_keys;
 pub mod front_app;
 pub mod gauge;
+pub mod guitarpro;
 pub mod hid;
 pub mod home;
 pub mod meet;
@@ -34,6 +36,7 @@ pub mod now_playing;
 pub mod system;
 pub mod nc;
 pub mod tg;
+pub mod vscode;
 pub mod wa;
 pub mod whatsapp;
 
@@ -228,6 +231,38 @@ pub enum Effect {
     TogglePopup,
     Notice,
     Focus,
+    Grab(bool),
+    Open,
+}
+
+/// A key pressed while a widget has the keyboard (see `Cx::grab_keys`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyPress {
+    /// The virtual key code, and what the key types on the current layout (with Shift if down).
+    pub code: u16,
+    pub text: String,
+    pub shift: bool,
+    /// Held down: the key repeating.
+    pub repeat: bool,
+}
+
+impl KeyPress {
+    pub const ESCAPE: u16 = 0x35;
+    pub const RETURN: u16 = 0x24;
+    pub const ENTER: u16 = 0x4C;
+    pub const TAB: u16 = 0x30;
+    pub const LEFT: u16 = 0x7B;
+    pub const RIGHT: u16 = 0x7C;
+    pub const DOWN: u16 = 0x7D;
+    pub const UP: u16 = 0x7E;
+
+    /// The digit of the number row (or of the keypad) as 1–9, then 10 for 0: the same keys
+    /// whatever the layout (on a French one they type `&é"'(` without Shift).
+    pub fn digit(&self) -> Option<usize> {
+        const ROW: [u16; 10] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29];
+        const PAD: [u16; 10] = [83, 84, 85, 86, 87, 88, 89, 91, 92, 82];
+        ROW.iter().position(|c| *c == self.code).or_else(|| PAD.iter().position(|c| *c == self.code)).map(|i| i + 1)
+    }
 }
 
 impl Cx<'_> {
@@ -256,6 +291,19 @@ impl Cx<'_> {
     /// after something took it: sending through another app, which comes to the front.
     pub fn focus_input(&mut self) {
         self.effects.push(Effect::Focus);
+    }
+
+    /// Takes the keyboard, or gives it back: while it has it, the widget gets every key typed
+    /// without ⌘ or ⌃ (see `Widget::key`) instead of the app in front, whichever it is. Through
+    /// the compose key's event tap: false (and nothing taken) when that isn't running.
+    pub fn grab_keys(&mut self, on: bool) {
+        self.effects.push(Effect::Grab(on));
+    }
+
+    /// Opens this widget's popup, if it isn't open: on the screen under the mouse where the
+    /// widget is the island, or has a pill; else on the first where it is.
+    pub fn open_popup(&mut self) {
+        self.effects.push(Effect::Open);
     }
 
     /// Calls `f` on this widget every `secs` seconds, until a reload.
@@ -353,13 +401,16 @@ pub trait Widget: Any {
     /// change; `submit`, with Return.
     fn input(&mut self, _name: &str, _text: &str, _submit: bool, _cx: &mut Cx) {}
 
+    /// A key pressed while the widget has the keyboard (see `Cx::grab_keys`).
+    fn key(&mut self, _key: &KeyPress, _cx: &mut Cx) {}
+
     fn event(&mut self, _event: &Event, _cx: &mut Cx) {}
 
     fn as_any(&mut self) -> &mut dyn Any;
 }
 
 /// The kinds `create` knows, in the order of the settings window's sidebar.
-pub const KINDS: &[&str] = &["apple", "aerospace", "front_app", "now_playing", "home", "system", "docker", "claude", "audio", "network", "battery", "devices", "fn_keys", "whatsapp", "telegram", "slack", "teams", "events", "clock", "notifications"];
+pub const KINDS: &[&str] = &["apple", "aerospace", "front_app", "now_playing", "deck", "home", "system", "docker", "claude", "audio", "network", "battery", "devices", "fn_keys", "whatsapp", "telegram", "slack", "teams", "events", "clock", "notifications"];
 
 /// The name among `known` that `name` is most likely a typo of: at most two letters off.
 pub fn closest<'a>(name: &str, known: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
@@ -405,6 +456,7 @@ pub fn create(kind: &str, options: &Options) -> Option<Box<dyn Widget>> {
         "telegram" => Box::new(whatsapp::WhatsApp::new(options, whatsapp::Service::Telegram)),
         "slack" => Box::new(whatsapp::WhatsApp::new(options, whatsapp::Service::Slack)),
         "teams" => Box::new(whatsapp::WhatsApp::new(options, whatsapp::Service::Teams)),
+        "deck" => Box::new(deck::Deck::new(options)),
         _ => return None,
     })
 }

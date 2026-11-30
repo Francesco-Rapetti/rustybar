@@ -112,6 +112,12 @@ pub enum Kind {
     Bars {
         color: Rgba,
     },
+    /// Three quarters of a ring that turns by itself: something is going on. As round as the node
+    /// is small, its line a seventh as thick; Core Animation turns it in the window server, and it
+    /// stands still when the Mac asks for less motion.
+    Spinner {
+        color: Rgba,
+    },
     /// A line of text to type, in a popup: the app puts a text field of macOS over it, which
     /// takes the keyboard when it's clicked, and when it first shows. Each change of the text goes
     /// to the widget's `Widget::input` with the name of `on_click`, and Return too, to send it;
