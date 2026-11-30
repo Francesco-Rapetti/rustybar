@@ -251,8 +251,11 @@ struct Arrival {
 /// A voice note that plays: where it was `at`, to go on from there.
 struct Playing {
     id: i64,
-    /// None with the made-up data, which only counts the time.
+    /// None with the made-up data, which only counts the time, and while `loading`.
     sound: Option<Sound>,
+    /// Being made into a file that seeks (see `playable`): play and seek wait in `from` and
+    /// `paused` until it's there.
+    loading: bool,
     from: f64,
     at: f64,
     length: f64,
@@ -263,7 +266,7 @@ impl Playing {
     fn position(&self, now: f64) -> f64 {
         match &self.sound {
             Some(s) => s.position(),
-            None if self.paused => self.from,
+            None if self.paused || self.loading => self.from,
             None => (self.from + now - self.at).min(self.length),
         }
     }
@@ -1372,7 +1375,7 @@ impl WhatsApp {
     /// that plays.
     fn play(&mut self, id: i64, cx: &mut Cx) {
         let now = time::now();
-        if !self.cue(id) {
+        if !self.cue(id, cx) {
             return;
         }
         let Some(p) = self.playing.as_mut() else { return };
@@ -1387,45 +1390,67 @@ impl WhatsApp {
     }
 
     /// Makes the voice note `id` of the open chat the one in `playing`, paused at its start if it
-    /// wasn't already: false if there's no such note, or macOS can't play it (the popup says so).
-    /// The made-up data have no sound, only the time.
-    fn cue(&mut self, id: i64) -> bool {
+    /// wasn't already: false if there's no such note. Its sound comes a moment later, from a
+    /// thread (`playable`, then `sounds`); the made-up data have none, only the time.
+    fn cue(&mut self, id: i64, cx: &mut Cx) -> bool {
         if self.playing.as_ref().is_some_and(|p| p.id == id) {
             return true;
         }
         let Some(m) = self.opened().and_then(|c| c.messages.iter().find(|m| m.id == id)) else { return false };
         let (Some(file), seconds) = (m.file.clone(), m.seconds) else { return false };
-        let sound = match &self.mock {
-            Some(_) => None,
-            None => match Sound::open(&file) {
-                Some(s) => Some(s),
-                None => {
-                    self.send_error = Some(t("macOS non riesce a riprodurre questo vocale.", "macOS can't play this voice note.").into());
-                    return false;
-                }
-            },
-        };
-        // Where the player is goes by its own length, which is the slider's while it's loaded:
-        // the chat's may not be the same (a seek out of that one could land past the end)
-        let length = match sound.as_ref().map(Sound::length) {
-            Some(length) if length > 0.0 => {
-                if seconds > 0.0 && (length - seconds).abs() > 1.0 {
-                    crate::log(&format!("{}: a voice note of {seconds:.0} s is {length:.1} s for AVFoundation", self.service.key()));
-                }
-                length
-            }
-            _ => seconds.max(1.0),
-        };
-        self.playing = Some(Playing { id, sound, from: 0.0, at: time::now(), length, paused: true });
+        let loading = self.mock.is_none();
+        self.playing = Some(Playing { id, sound: None, loading, from: 0.0, at: time::now(), length: seconds.max(1.0), paused: true });
+        if loading {
+            let key = format!("{}-{id}", self.service.key());
+            cx.background(move || playable(&file, &key), move |w: &mut WhatsApp, file, cx| w.sounds(id, file, cx));
+        }
         true
     }
 
+    /// The voice note `id` can play, from `file` (None: macOS can't, and the popup says so): it
+    /// goes where it was taken meanwhile, and plays if it was asked to.
+    fn sounds(&mut self, id: i64, file: Option<(String, bool)>, cx: &mut Cx) {
+        // Another took its place, or the popup closed
+        let Some(p) = self.playing.as_mut().filter(|p| p.id == id && p.loading) else {
+            if let Some((path, true)) = file {
+                let _ = std::fs::remove_file(path);
+            }
+            return;
+        };
+        let Some(sound) = file.and_then(|(path, copy)| Sound::open(&path, copy)) else {
+            self.playing = None;
+            self.send_error = Some(t("macOS non riesce a riprodurre questo vocale.", "macOS can't play this voice note.").into());
+            self.share(cx);
+            cx.redraw();
+            return;
+        };
+        // Where the player is goes by its own length, which is the slider's from now on: the
+        // chat's may not be the same (a seek out of that one could land past the end)
+        let length = sound.length();
+        if length > 0.0 {
+            if p.length > 1.0 && (length - p.length).abs() > 1.0 {
+                crate::log(&format!("{}: a voice note of {:.0} s is {length:.1} s for AVFoundation", self.service.key(), p.length));
+            }
+            p.length = length;
+        }
+        let position = p.from.min(p.length - END).max(0.0);
+        if position > 0.0 {
+            sound.seek(position);
+        }
+        (p.from, p.at, p.loading) = (position, time::now(), false);
+        if !p.paused {
+            sound.play();
+        }
+        p.sound = Some(sound);
+        self.share(cx);
+        cx.redraw();
+    }
+
     /// Takes the voice note `id` to `value` of its length, as it is: playing, paused, or loaded
-    /// paused there if it wasn't (the play goes on from there). Never to its very end: with an
-    /// Ogg file, WhatsApp's and Telegram's, AVFoundation starts the note over from 0 there, and
-    /// keeps playing.
+    /// paused there if it wasn't (the play goes on from there). Never to its very end: there
+    /// AVAudioPlayer starts the note over from 0.
     fn seek(&mut self, id: i64, value: f64, cx: &mut Cx) {
-        if !self.cue(id) {
+        if !self.cue(id, cx) {
             return;
         }
         // One that played may have given way to this one, paused
@@ -1451,10 +1476,8 @@ impl WhatsApp {
                 return;
             }
             let ended = match &p.sound {
-                // After a seek forward, AVFoundation may keep an Ogg file playing at its end for
-                // seconds: that's the end too
-                Some(s) => !s.playing() || s.position() >= p.length - END / 2.0,
-                None => p.position(now) >= p.length,
+                Some(s) => !s.playing(),
+                None => !p.loading && p.position(now) >= p.length,
             };
             if ended || !cx.popup_open {
                 w.playing = None;
@@ -1836,55 +1859,210 @@ impl Widget for WhatsApp {
 
 // ---- voice notes -------------------------------------------------------------------------------
 
-/// A sound file that plays: AVFoundation's player, which reads WhatsApp's voice notes (Opus in
-/// Ogg). Its framework is loaded with the first one played, not with the bar.
-struct Sound(Retained<AnyObject>);
+/// A sound file that plays: AVFoundation's player. Its framework is loaded with the first one
+/// played, not with the bar.
+struct Sound {
+    player: Retained<AnyObject>,
+    /// The file is a copy made for it (see `playable`), which goes with it.
+    copy: Option<String>,
+}
 
 impl Sound {
-    fn open(path: &str) -> Option<Sound> {
+    fn open(path: &str, copy: bool) -> Option<Sound> {
         static LOADED: std::sync::Once = std::sync::Once::new();
         LOADED.call_once(|| unsafe {
             libc::dlopen(c"/System/Library/Frameworks/AVFAudio.framework/AVFAudio".as_ptr(), libc::RTLD_LAZY);
         });
-        let class = AnyClass::get(c"AVAudioPlayer")?;
+        let copy = copy.then(|| path.to_string());
+        let Some(class) = AnyClass::get(c"AVAudioPlayer") else {
+            copy.map(std::fs::remove_file);
+            return None;
+        };
         let url = NSURL::fileURLWithPath(&NSString::from_str(path));
-        unsafe {
+        let player = unsafe {
             let alloc: *mut AnyObject = msg_send![class, alloc];
             let player: *mut AnyObject = msg_send![alloc, initWithContentsOfURL: &*url, error: std::ptr::null_mut::<*mut AnyObject>()];
-            let player = Retained::from_raw(player)?;
-            let responds: bool = msg_send![&*player, respondsToSelector: sel!(prepareToPlay)];
-            responds.then(|| Sound(player))
+            Retained::from_raw(player).filter(|p| msg_send![&**p, respondsToSelector: sel!(prepareToPlay)])
+        };
+        match player {
+            Some(player) => Some(Sound { player, copy }),
+            None => {
+                copy.map(std::fs::remove_file);
+                None
+            }
         }
     }
 
     fn play(&self) {
-        let _: bool = unsafe { msg_send![&*self.0, play] };
+        let _: bool = unsafe { msg_send![&*self.player, play] };
     }
 
     fn pause(&self) {
-        let _: () = unsafe { msg_send![&*self.0, pause] };
+        let _: () = unsafe { msg_send![&*self.player, pause] };
     }
 
     fn playing(&self) -> bool {
-        unsafe { msg_send![&*self.0, isPlaying] }
+        unsafe { msg_send![&*self.player, isPlaying] }
     }
 
     fn position(&self) -> f64 {
-        unsafe { msg_send![&*self.0, currentTime] }
+        unsafe { msg_send![&*self.player, currentTime] }
     }
 
     fn length(&self) -> f64 {
-        unsafe { msg_send![&*self.0, duration] }
+        unsafe { msg_send![&*self.player, duration] }
     }
 
     fn seek(&self, secs: f64) {
-        let _: () = unsafe { msg_send![&*self.0, setCurrentTime: secs] };
+        let _: () = unsafe { msg_send![&*self.player, setCurrentTime: secs] };
     }
 }
 
 impl Drop for Sound {
     fn drop(&mut self) {
-        let _: () = unsafe { msg_send![&*self.0, stop] };
+        let _: () = unsafe { msg_send![&*self.player, stop] };
+        if let Some(path) = &self.copy {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// A file of the voice note `file` that AVAudioPlayer seeks in, and whether it's a copy: the
+/// note itself, or for an Ogg one (WhatsApp's and Telegram's, Opus) a copy decoded to PCM in the
+/// cache, named after `key`. With an Ogg file the player moves `currentTime` where it's told
+/// and goes on playing from the start, which is what it plays from there (seen on macOS 26 by
+/// its meter: the same sound after a seek to any point); a CAF file with the same Opus packets
+/// doesn't seek either, and one decoded does. About 0.1 s for a minute of voice, on a thread.
+fn playable(file: &str, key: &str) -> Option<(String, bool)> {
+    use std::io::Read;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static CLEAN: std::sync::Once = std::sync::Once::new();
+    static COPIES: AtomicU64 = AtomicU64::new(0);
+    let mut magic = [0u8; 4];
+    let ogg = std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut magic)).is_ok() && &magic == b"OggS";
+    if !ogg {
+        return Some((file.to_string(), false));
+    }
+    let dir = crate::config::home().join("Library/Caches/rustybar/voice");
+    // What's there was left by a bar that didn't stop (a copy goes with its `Sound`)
+    CLEAN.call_once(|| {
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+    std::fs::create_dir_all(&dir).ok()?;
+    // One of its own, even for the same note: one cued again may be decoded twice at once
+    let to = dir.join(format!("{key}-{}.caf", COPIES.fetch_add(1, Ordering::Relaxed))).to_string_lossy().into_owned();
+    match audio::decode(file, &to) {
+        Ok(()) => Some((to, true)),
+        Err(e) => {
+            crate::log(&format!("voice note: can't decode it: {e}"));
+            let _ = std::fs::remove_file(&to);
+            None
+        }
+    }
+}
+
+/// AudioToolbox's ExtAudioFile: a sound file decoded into another.
+mod audio {
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    use objc2::rc::Retained;
+    use objc2_foundation::{NSString, NSURL};
+
+    /// What's in a voice note is a voice: 24 kHz keeps it all (up to 12 kHz), in 48 KB a second.
+    const RATE: f64 = 24_000.0;
+    const fn code(c: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*c)
+    }
+
+    /// `AudioStreamBasicDescription`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Format {
+        rate: f64,
+        id: u32,
+        flags: u32,
+        bytes_per_packet: u32,
+        frames_per_packet: u32,
+        bytes_per_frame: u32,
+        channels: u32,
+        bits: u32,
+        reserved: u32,
+    }
+
+    #[repr(C)]
+    struct Buffer {
+        channels: u32,
+        size: u32,
+        data: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct Buffers {
+        count: u32,
+        buffers: [Buffer; 1],
+    }
+
+    #[link(name = "AudioToolbox", kind = "framework")]
+    unsafe extern "C" {
+        fn ExtAudioFileOpenURL(url: *const c_void, file: *mut *mut c_void) -> i32;
+        fn ExtAudioFileCreateWithURL(url: *const c_void, kind: u32, format: *const Format, layout: *const c_void, flags: u32, file: *mut *mut c_void) -> i32;
+        fn ExtAudioFileGetProperty(file: *mut c_void, id: u32, size: *mut u32, data: *mut c_void) -> i32;
+        fn ExtAudioFileSetProperty(file: *mut c_void, id: u32, size: u32, data: *const c_void) -> i32;
+        fn ExtAudioFileRead(file: *mut c_void, frames: *mut u32, buffers: *mut Buffers) -> i32;
+        fn ExtAudioFileWrite(file: *mut c_void, frames: u32, buffers: *const Buffers) -> i32;
+        fn ExtAudioFileDispose(file: *mut c_void) -> i32;
+    }
+
+    /// An open file, closed when it goes (which is when one written is finished).
+    struct File(*mut c_void);
+
+    impl Drop for File {
+        fn drop(&mut self) {
+            unsafe { ExtAudioFileDispose(self.0) };
+        }
+    }
+
+    fn check(status: i32, what: &str) -> Result<(), String> {
+        if status == 0 { Ok(()) } else { Err(format!("{what}: {status}")) }
+    }
+
+    fn url(path: &str) -> Retained<NSURL> {
+        NSURL::fileURLWithPath(&NSString::from_str(path))
+    }
+
+    /// Decodes the sound file `from` into `to`, a CAF file of 16-bit PCM at `RATE`.
+    pub fn decode(from: &str, to: &str) -> Result<(), String> {
+        let (source, target) = (url(from), url(to));
+        let format_size = std::mem::size_of::<Format>() as u32;
+        unsafe {
+            let mut file = null_mut();
+            check(ExtAudioFileOpenURL(Retained::as_ptr(&source).cast(), &mut file), "open")?;
+            let input = File(file);
+            let mut format = Format::default();
+            let mut size = format_size;
+            check(ExtAudioFileGetProperty(input.0, code(b"ffmt"), &mut size, (&raw mut format).cast()), "format")?;
+            let channels = format.channels.clamp(1, 2);
+            // Signed integers, packed
+            let pcm = Format { rate: RATE, id: code(b"lpcm"), flags: 4 | 8, bytes_per_packet: 2 * channels, frames_per_packet: 1, bytes_per_frame: 2 * channels, channels, bits: 16, reserved: 0 };
+            check(ExtAudioFileSetProperty(input.0, code(b"cfmt"), format_size, (&raw const pcm).cast()), "client format")?;
+            let mut file = null_mut();
+            // Erasing one that's there
+            check(ExtAudioFileCreateWithURL(Retained::as_ptr(&target).cast(), code(b"caff"), &pcm, null(), 1, &mut file), "create")?;
+            let output = File(file);
+            const FRAMES: u32 = 4096;
+            let mut samples = vec![0i16; (FRAMES * channels) as usize];
+            loop {
+                let mut frames = FRAMES;
+                let mut buffers = Buffers { count: 1, buffers: [Buffer { channels, size: FRAMES * 2 * channels, data: samples.as_mut_ptr().cast() }] };
+                check(ExtAudioFileRead(input.0, &mut frames, &mut buffers), "read")?;
+                if frames == 0 {
+                    break;
+                }
+                check(ExtAudioFileWrite(output.0, frames, &buffers), "write")?;
+            }
+        }
+        Ok(())
     }
 }
 

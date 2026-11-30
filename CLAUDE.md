@@ -931,25 +931,35 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   l'attesa di ~30 s in `loading`. Da provare: un invio a una chat con non letti, la bolla "una
   volta" (non vista a schermo).
 - Slider dei vocali (l'utente il 30/11/2026: «se sposto lo slider di un audio whatsapp ricomincia
-  comunque da 0 il vocale»). Imparato con un Ogg Opus fatto da `say`, `afconvert` (in CAF: in Ogg
-  non scrive, `pck?`) e uno script che rimette i pacchetti in pagine Ogg, e `AVAudioPlayer` a
-  volume 0, su macOS 26: con un Ogg (non con lo stesso audio in CAF) un `currentTime` uguale
-  alla durata o oltre fa ripartire il vocale da 0, e suona; dopo uno spostamento in avanti
-  (da 8 s in su di 12,9) resta `isPlaying` alla fine per secondi, poi si ferma a 0. Il bordo
-  destro dello slider (e oltre, trascinando) è `v = 1`, cioè la durata: quindi ripartiva da 0;
-  e fermo alla fine col ⏸, il ▶ dopo ripartiva da lì, cioè da 0. Ora (`WhatsApp::seek`) mai
-  oltre la durata meno `END` (0,25 s), la fine è anche la posizione a `END / 2` dalla fine, e lo
-  slider va con la durata del player (prima disegnato con quella della chat, spostato con quella
-  del player). Si sposta anche prima del primo ▶ o dopo la fine (`cue`: il vocale caricato in
-  pausa lì, il ▶ parte da lì). Nel log, solo numeri: una durata del player lontana più di 1 s da
-  quella della chat, o uno spostamento che non arriva dove doveva. Provato sulla barra di prova
-  coi dati finti e quell'Ogg al posto del vocale (ritocco temporaneo, tolto), con un comando
-  temporaneo che mandava gli eventi del mouse allo slider (tolto), a fotogrammi: nel popup, prima
-  del primo ▶ (poi il ▶ da lì), in riproduzione, oltre il bordo destro, la fine dopo uno
-  spostamento all'80%; prima della correzione, lo stesso percorso nell'isola e in pausa andava già.
-  Sulla barra vera dal 30/11/2026, 14:16 (HEAD più solo questo lavoro): tutti i widget pronti,
-  primo frame 33 ms; 37 MB in 2 processi, 0,80% CPU nel primo minuto, 0 processi in 30 s. Da
-  provare con l'utente: un vocale vero di WhatsApp e di Telegram.
+  comunque da 0 il vocale»). La causa vera l'ha mostrata il meter di `AVAudioPlayer`
+  (`isMeteringEnabled`, `averagePower` ogni 0,1 s, a volume 0), non `currentTime`: su macOS 26,
+  con un Ogg Opus (WhatsApp e Telegram) il player mette `currentTime` dove gli si dice e lo fa
+  avanzare da lì, ma suona dall'inizio: dopo uno spostamento a 6, 20 o 43 s il suono è quello di
+  0 s, identico, su un vocale vero di 86 s e su uno finto (`say`, `afconvert` in CAF, uno script
+  che rimette i pacchetti in pagine Ogg). La prima correzione (14:16) si fidava di `currentTime`
+  e quindi sembrava andare; dal vero no. Un CAF coi pacchetti Opus copiati così come sono
+  (AudioFile, `ReadPacketData`/`WritePackets`) non si sposta lo stesso; uno decodificato sì (il
+  meter dopo lo spostamento è quello del punto giusto, uguale a quello di `afconvert`). Quindi
+  `playable`: un Ogg (`OggS` in testa) si decodifica in un thread con ExtAudioFile
+  (`audio::decode`: PCM a 16 bit, 24 kHz, in `~/Library/Caches/rustybar/voice`, ~0,16 s e 4 MB
+  per 86 s; la memoria del player è la stessa che con l'Ogg, il file non lo carica tutto); gli
+  altri formati si suonano come sono. La copia va via con il suo `Sound`; ciò che lascia una
+  barra che non si è fermata va via alla prima copia dopo l'avvio; un nome per copia, perché lo
+  stesso vocale può essere decodificato due volte insieme. Mentre si decodifica (`loading`) ▶ e
+  gli spostamenti aspettano in `from` e `paused`, e `sounds` li applica (anche ▶ e spostamento
+  mandati di fila). Anche col CAF un `currentTime` uguale alla durata fa ripartire da 0: lo
+  spostamento resta a `END` (0,25 s) dalla fine; la fine è `isPlaying` falso (quella a `END / 2`
+  dalla fine era l'Ogg che suonava da 0). Lo slider va con la durata del player, anche prima del
+  primo ▶ e dopo la fine (il vocale caricato in pausa lì). Nel log, solo numeri: una durata del
+  player lontana più di 1 s da quella della chat, uno spostamento che non arriva, un Ogg che non
+  si decodifica. Provato sulla barra di prova coi dati finti e l'Ogg finto al posto del vocale,
+  con un trigger temporaneo per le azioni e il log delle posizioni (tolti): spostamento prima del
+  ▶ (7,00 in pausa, poi il ▶ da lì), spostamento mentre suona, alla fine (finisce da solo), ▶
+  dopo la fine (da 0, copia nuova), ▶ e spostamento di fila mentre decodifica, copie tolte (anche
+  all'uscita); popup aperto col vocale caricato 24 MB, 0,05% CPU, 0 processi. Sulla barra vera
+  dal 30/11/2026, 16:05 (HEAD più solo questo lavoro): tutti i widget pronti; 35 MB in 2
+  processi, 0,43% CPU dopo i primi 30 s, 0 processi. Provato dall'utente lì con un vocale vero di
+  WhatsApp: va dove si sposta lo slider. Da provare: un vocale di Telegram.
 - `telegram` (chiesto dall'utente: "lo stesso identico widget" di `whatsapp`; fonte scelta da lui:
   le API di Telegram). Il database dell'app del Mac (`ru.keepcoder.Telegram`, Postbox) è cifrato
   con SQLCipher e in un formato binario suo: niente lettura come per WhatsApp. `tg.rs` è un client
