@@ -960,6 +960,20 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   dal 30/11/2026, 16:05 (HEAD più solo questo lavoro): tutti i widget pronti; 35 MB in 2
   processi, 0,43% CPU dopo i primi 30 s, 0 processi. Provato dall'utente lì con un vocale vero di
   WhatsApp: va dove si sposta lo slider. Da provare: un vocale di Telegram.
+- Isola delle chat con le altre chat (l'utente il 30/11/2026: «il notch mi mostra solo whatsapp»,
+  e a una notifica di Mail o Telegram l'isola cresceva col vecchio messaggio di WhatsApp). Accanto
+  a un'isola i widget delle chat non hanno una pill (anche quelli dei lati, come Mail e Messaggi),
+  ma solo le isole di `now_playing` e `deck` avevano i loro segni; e il notice di un widget senza
+  pill fa crescere l'isola di un altro, dove `whatsapp` mostrava il suo ultimo arrivo, anche di
+  ore prima. Ora l'isola di una chat ha i segni delle altre dopo il suo conto (`marks`, senza il
+  suo servizio), e il suo notice è il messaggio arrivato per ultimo fra tutte (`guest_notice`, che
+  comprende il suo), il suo solo se non ce n'è uno di adesso; l'isola di riserva di `fn_keys` ha
+  gli stessi segni e lo stesso notice. Un test lo controlla. Provato coi dati finti sulla barra di
+  prova col notch (`offset = 640`): isola di WhatsApp coi segni di Telegram e Slack, messaggio di
+  Telegram e poi di WhatsApp, ognuno col suo; isola di `fn_keys` con Slack a destra e un suo
+  messaggio. Sulla barra vera dal 30/11/2026, 18:54 (HEAD più solo questo lavoro): 31 MB in 2
+  processi, 0,57% CPU, 0 processi in 30 s. Da provare con l'utente: una notifica vera di Mail e
+  di Telegram con l'isola di WhatsApp.
 - `telegram` (chiesto dall'utente: "lo stesso identico widget" di `whatsapp`; fonte scelta da lui:
   le API di Telegram). Il database dell'app del Mac (`ru.keepcoder.Telegram`, Postbox) è cifrato
   con SQLCipher e in un formato binario suo: niente lettura come per WhatsApp. `tg.rs` è un client

@@ -317,7 +317,13 @@ fn shared(service: Service) -> Option<Shared> {
 /// wave while a voice note plays; a click opens the chats. None with nothing unread and nothing
 /// playing, or without a `whatsapp` that wants the notch.
 pub fn island_mark(th: &Theme) -> Option<Node> {
-    let marks: Vec<Node> = Service::all().into_iter().filter_map(|service| service_mark(th, service)).collect();
+    marks(th, None)
+}
+
+/// The marks of the chat widgets but `except`, in one node (see `island_mark`): the island of one
+/// of them has the others right of its own count.
+fn marks(th: &Theme, except: Option<Service>) -> Option<Node> {
+    let marks: Vec<Node> = Service::all().into_iter().filter(|s| Some(*s) != except).filter_map(|service| service_mark(th, service)).collect();
     match marks.len() {
         0 => None,
         1 => marks.into_iter().next(),
@@ -350,7 +356,7 @@ fn service_mark(th: &Theme, service: Service) -> Option<Node> {
 
 /// The message that just came, for the island of another widget to show as its own notice.
 pub fn guest_notice(rx: &Rx) -> Option<Node> {
-    // Of the two, the one that came last
+    // Of them all, the one that came last
     let now = time::now();
     let s = Service::all().into_iter().filter_map(shared).filter(|s| s.arrival.as_ref().is_some_and(|(_, at)| now - at < FRESH)).max_by(|a, b| a.arrival.as_ref().map(|a| a.1).partial_cmp(&b.arrival.as_ref().map(|a| a.1)).unwrap_or(std::cmp::Ordering::Equal))?;
     let (chat, _) = s.arrival.as_ref()?;
@@ -869,7 +875,8 @@ impl WhatsApp {
     }
 
     /// The island (see the top): left of the notch the picture and the name of who wrote last,
-    /// right of it the count. Compact, the picture alone.
+    /// right of it the count, then what the other chat widgets have (their marks would be in this
+    /// island, and there's no other). Compact, the picture alone.
     fn island_bar(&self, rx: &Rx, island: Island, chat: &Chat) -> Node {
         let theme = notch_theme(rx.theme, self.service);
         let rx = &Rx { theme: &theme, ..*rx };
@@ -893,6 +900,7 @@ impl WhatsApp {
         }
         right.push(sign(self.service, 13.0, color));
         right.push(Node::text(count(n), th.font_with(Weight::Bold, 12.0), color).key("count"));
+        right.extend(marks(th, Some(self.service)));
         let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset + 2.0, 0.0, 8.0).key("wing");
         rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(Rgba(0.0, 0.0, 0.0, 0.0))
     }
@@ -1661,12 +1669,18 @@ impl Widget for WhatsApp {
         Some(if island.is_some() { peek.padding(4.0, 10.0, 10.0, 10.0).min_width(WIDTH) } else { peek.min_width(width) })
     }
 
+    /// The message that just came. The island grows for the other chat widgets too, whose marks it
+    /// has: there it's the one that came last of all of them, this one's or not.
     fn notice(&self, rx: &Rx) -> Option<Node> {
+        let island = rx.island.filter(|_| self.notch);
+        if island.is_some() && let Some(last) = guest_notice(rx) {
+            return Some(last);
+        }
         let a = self.arrival.as_ref()?;
         let chat = self.chat(&a.jid)?;
         let m = chat.messages.iter().find(|m| m.id == a.id)?;
         // On the notch's black, as wide as the popup; or under the pill, in the theme's colors
-        match rx.island.filter(|_| self.notch) {
+        match island {
             Some(_) => notice_node(&notch_theme(rx.theme, self.service), self.service, rx.name, chat, m, self.preview, WIDTH),
             None => notice_node(rx.theme, self.service, rx.name, chat, m, self.preview, 300.0).map(|n| n.padding(2.0, 12.0, 12.0, 12.0)),
         }
@@ -2178,6 +2192,45 @@ mod tests {
         w.chats = vec![chat("a", 2, 5), chat("b", 0, 3)];
         w.notch = false;
         assert!(w.bar(&rx).expect("a pill").style.notch.is_none() && w.bar(&beside).is_some());
+    }
+
+    #[test]
+    fn the_island_has_the_other_chats_and_the_message_that_came_last() {
+        use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+        let theme = Theme::from_config(&crate::config::ThemeConfig::default());
+        let frame = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1512.0, 982.0));
+        let display = crate::display::DisplayInfo { id: 1, name: "Test".into(), frame, scale: 2.0, notch: Some((646.0, 866.0)), notch_height: 38.0, large: false };
+        let keys = |n: &Node| n.children.iter().filter_map(|c| c.key.clone()).collect::<Vec<_>>();
+        let opens = |n: Option<Node>| match n.and_then(|n| n.on_click) {
+            Some(Action::Widget { widget, name }) => Some((widget, name)),
+            _ => None,
+        };
+        let mut timers = Vec::new();
+        let mut cx = Cx { name: "whatsapp", generation: crate::app::current_gen(), popup_open: false, peek_open: false, timers: &mut timers, effects: Vec::new() };
+        let mut rx = Rx::new("whatsapp", &theme, &display, crate::fit::Form::Full, false);
+        rx.island = Some(Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+        let pill = Rx::new("whatsapp", &theme, &display, crate::fit::Form::Full, false);
+        // WhatsApp is the island, with a message that came; Telegram has nothing yet
+        let mut w = widget();
+        w.loaded(vec![chat("a", 1, 1)], &mut cx);
+        w.loaded(vec![chat("a", 2, 2)], &mut cx);
+        let mut tg = WhatsApp::new(&Options::default(), Service::Telegram);
+        tg.mock = Some(Mock::default());
+        tg.seen.clear();
+        cx.name = "telegram";
+        tg.loaded(vec![chat("t", 0, 4)], &mut cx);
+        assert_eq!(keys(&w.bar(&rx).expect("an island").children[2].children[0]), ["icon", "count"]);
+        assert_eq!(opens(w.notice(&rx)), Some(("whatsapp".into(), "chat:a".into())));
+        // A message to Telegram: its mark right of WhatsApp's count, and the island's notice is
+        // that message, not WhatsApp's from before; under a pill, WhatsApp's own
+        tg.loaded(vec![chat("t", 1, 5)], &mut cx);
+        assert_eq!(keys(&w.bar(&rx).expect("an island").children[2].children[0]), ["icon", "count", "telegram"]);
+        assert_eq!(opens(w.notice(&rx)), Some(("telegram".into(), "chat:t".into())));
+        assert_eq!(opens(w.notice(&pill)), Some(("whatsapp".into(), "chat:a".into())));
+        // Telegram's own island has WhatsApp's mark, as WhatsApp's has Telegram's
+        let mut own = Rx::new("telegram", &theme, &display, crate::fit::Form::Full, false);
+        own.island = rx.island;
+        assert_eq!(keys(&tg.bar(&own).expect("an island").children[2].children[0]), ["icon", "count", "whatsapp"]);
     }
 
     #[test]

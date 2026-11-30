@@ -405,12 +405,14 @@ impl FnKeys {
     }
 
     /// The island of a notch that no other widget extends (see `Mark::Island`): fn right of the
-    /// notch, where the island of another widget has it, and nothing left of it.
+    /// notch, where the island of another widget has it, then the unread chats of the widgets of
+    /// the sides (Mail, Messages: beside an island they have no pill), and nothing left of it.
     fn island(&self, rx: &Rx, island: Island) -> Node {
         let theme = rx.theme.notch(None);
         // As far from the island's edge as what the other islands have there
         let inset = ((island.height - (island.height - 12.0).clamp(12.0, 28.0)) / 2.0).round();
-        let wing = Node::row(vec![island_chip(&theme, toggle_action(rx.name))]).align(Align::Center).height(island.height).padding(0.0, inset, 0.0, 8.0).key("wing");
+        let marks = std::iter::once(island_chip(&theme, toggle_action(rx.name))).chain(super::whatsapp::island_mark(&theme)).collect();
+        let wing = Node::row(marks).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset, 0.0, 8.0).key("wing");
         rx.island(vec![], vec![wing])
     }
 
@@ -474,6 +476,11 @@ impl Widget for FnKeys {
         } else {
             None
         }
+    }
+
+    /// As its island, a message that just came to a chat whose mark it has (see `island`).
+    fn notice(&self, rx: &Rx) -> Option<Node> {
+        rx.island.and_then(|_| super::whatsapp::guest_notice(rx))
     }
 
     /// Under the mouse: the switch, what fn does now, the app that wants this mode and the hotkey.
