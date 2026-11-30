@@ -23,6 +23,11 @@
 //! The keys are read as characters, by the keyboard layout in use, so a sequence is the same
 //! whatever the layout: `'` is wherever that layout has it. The text an event carries isn't
 //! used: the one of a key made by another app ignores Shift.
+//!
+//! A sequence that waits for its keys shows in the bar, once it has waited a moment, so that
+//! nothing flashes while typing fast: a tab at the left edge (`edge_tab`) and, for who doesn't
+//! remember how a sequence goes on, the keys that may come next with what each gives (`hints`,
+//! `hints_panel`), which then follow every key.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::c_void;
@@ -33,7 +38,7 @@ use std::time::Instant;
 use crate::config::ComposeConfig;
 use crate::gfx::Weight;
 use crate::theme::Theme;
-use crate::ui::{Justify, Node, ink};
+use crate::ui::{Align, Justify, Node, ink};
 
 /// The sequences RustyBar comes with: the accents of Italian on the vowel alone (grave) and after
 /// `'` (acute), then those of Linux's compose key that don't begin with a vowel.
@@ -81,6 +86,65 @@ pub fn listing(custom: &[(String, String)]) -> Vec<Entry> {
 /// `keys` is never reached.
 pub fn shadow<'a>(keys: &str, active: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     active.filter(|a| !a.is_empty() && *a != keys && keys.starts_with(a)).min_by_key(|a| a.len())
+}
+
+/// What may come next in a sequence: the keys left to type, and what they give.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hint {
+    /// All the keys left, when one sequence alone goes on this way; else as far as those that do
+    /// go together.
+    pub keys: String,
+    /// The text of that sequence, or those of the first of them.
+    pub texts: Vec<String>,
+    /// There are more of them than `texts` has.
+    pub more: bool,
+}
+
+/// What the bar shows of a sequence that waits for its keys.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hints {
+    /// Its keys so far.
+    pub typed: String,
+    /// One for each key that may come next.
+    pub list: Vec<Hint>,
+    /// Some sequences have no hint: those that are one with a hint, in capitals.
+    pub capitals: bool,
+}
+
+/// How many texts a hint has, at most, of the sequences that go on from its keys.
+const HINT_TEXTS: usize = 5;
+
+/// The hints for a sequence that has `typed` so far: among `sequences` (keys → text), those that
+/// go on from there, in their order and together by their next key. One that is another in
+/// capitals (`'` `E` for É, beside `'` `e` for é) says nothing more, and has none.
+pub fn hints(sequences: &[(String, String)], typed: &str) -> Hints {
+    let left: Vec<(&str, &str)> = sequences.iter().filter_map(|(keys, text)| Some((keys.strip_prefix(typed).filter(|k| !k.is_empty())?, text.as_str()))).collect();
+    let capital = |(keys, text): (&str, &str)| left.iter().any(|(k, t)| *k != keys && *t != text && k.to_uppercase() == keys && t.to_uppercase() == text);
+    let mut groups: Vec<(char, Vec<(&str, &str)>)> = Vec::new();
+    let mut capitals = false;
+    for &(keys, text) in &left {
+        if capital((keys, text)) {
+            capitals = true;
+            continue;
+        }
+        let Some(next) = keys.chars().next() else { continue };
+        match groups.iter_mut().find(|(c, _)| *c == next) {
+            Some((_, group)) => group.push((keys, text)),
+            None => groups.push((next, vec![(keys, text)])),
+        }
+    }
+    let list = groups
+        .into_iter()
+        .map(|(_, group)| {
+            let mut keys = group[0].0;
+            for (other, _) in &group[1..] {
+                let same: usize = keys.chars().zip(other.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum();
+                keys = &keys[..same];
+            }
+            Hint { keys: keys.to_string(), texts: group.iter().take(HINT_TEXTS).map(|(_, text)| text.to_string()).collect(), more: group.len() > HINT_TEXTS }
+        })
+        .collect();
+    Hints { typed: typed.to_string(), list, capitals }
 }
 
 // `CGEventFlags`: the modifiers down, whichever of the two…
@@ -131,6 +195,12 @@ pub fn check(config: &ComposeConfig) -> Vec<String> {
     if config.tap <= 0.0 {
         problems.push("compose: tap must be more than 0 seconds".to_string());
     }
+    if config.hints_after < 0.0 {
+        problems.push("compose: hints_after can't be less than 0 seconds".to_string());
+    }
+    if !["text", "bar"].contains(&config.hints_at.as_str()) {
+        problems.push(format!("compose: unknown hints_at {:?}: text or bar", config.hints_at));
+    }
     problems
 }
 
@@ -143,12 +213,17 @@ pub struct Rules {
     sequences: HashMap<String, String>,
     /// What every sequence begins with, short of itself.
     prefixes: HashSet<String>,
+    /// The sequences in the order of `listing`, for the hints: without those a shorter one stops
+    /// first, which are never reached.
+    reached: Vec<(String, String)>,
 }
 
 impl Rules {
     pub fn new(config: &ComposeConfig) -> Rules {
         let custom: Vec<(String, String)> = config.sequences.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let sequences: HashMap<String, String> = listing(&custom).into_iter().filter(|e| !e.text.is_empty()).map(|e| (e.keys, e.text)).collect();
+        let list: Vec<(String, String)> = listing(&custom).into_iter().filter(|e| !e.text.is_empty()).map(|e| (e.keys, e.text)).collect();
+        let sequences: HashMap<String, String> = list.iter().cloned().collect();
+        let reached = list.iter().filter(|(keys, _)| shadow(keys, list.iter().map(|(k, _)| k.as_str())).is_none()).cloned().collect();
         let mut prefixes = HashSet::new();
         for keys in sequences.keys() {
             for (at, _) in keys.char_indices().skip(1) {
@@ -156,7 +231,12 @@ impl Rules {
             }
         }
         let nanos = |secs: f64| (secs.max(0.0) * 1e9) as u64;
-        Rules { key: key(&config.key).unwrap_or(KEYS[0]), tap: nanos(config.tap), timeout: nanos(config.timeout), sequences, prefixes }
+        Rules { key: key(&config.key).unwrap_or(KEYS[0]), tap: nanos(config.tap), timeout: nanos(config.timeout), sequences, prefixes, reached }
+    }
+
+    /// What may come next in a sequence that has `typed` so far.
+    pub fn hints(&self, typed: &str) -> Hints {
+        hints(&self.reached, typed)
     }
 
     pub fn len(&self) -> usize {
@@ -286,9 +366,9 @@ impl Engine {
         self.typed.is_some() || self.held.as_ref().is_some_and(|h| h.alone)
     }
 
-    /// A sequence is on, waiting for its keys.
-    pub fn composing(&self) -> bool {
-        self.typed.is_some()
+    /// The keys so far of the sequence that waits for more.
+    pub fn typed(&self) -> Option<&str> {
+        self.typed.as_ref().map(|(typed, _)| typed.as_str())
     }
 
     /// When what waits stops waiting, whichever comes first: the keys kept, for the compose key to
@@ -666,6 +746,52 @@ static MARK_TICKET: AtomicU64 = AtomicU64::new(0);
 /// How long a sequence waits before the bar says so, in seconds: typed fast it's over before, and
 /// nothing flashes at every accent.
 const MARK_AFTER: f64 = 0.15;
+/// The keys so far of the sequence that waits for more, as the keyboard thread last said them.
+static TYPED: Mutex<Option<String>> = Mutex::new(None);
+/// The bar shows what may come next in it (see `hints_panel`), if the config wants it to, once
+/// no key has come for `HINTS_AFTER` (seconds, as the bits of an f64); then until it ends.
+static HINTS: AtomicBool = AtomicBool::new(false);
+static HINTS_WANTED: AtomicBool = AtomicBool::new(true);
+static HINTS_AFTER: AtomicU64 = AtomicU64::new(0);
+/// Counts the keys of the sequences too: hints asked for before a key that has come don't show.
+static HINTS_TICKET: AtomicU64 = AtomicU64::new(0);
+/// They show over the text cursor of the app in front, if that says where it is (`hints_at`):
+/// asked once, when they first show, as the keys of a sequence don't move it.
+static HINTS_AT_TEXT: AtomicBool = AtomicBool::new(true);
+static SPOT: Mutex<Option<crate::caret::Spot>> = Mutex::new(None);
+/// An app that doesn't say where its cursor is until it's asked for its pages is asked
+/// (`hints_ask`).
+static HINTS_ASK: AtomicBool = AtomicBool::new(true);
+
+/// How long the app with the keyboard has to say where its cursor is, in seconds, before the
+/// hints show under the bar instead.
+const LOCATE: f64 = 0.5;
+/// Where the last hints showed and what the app answered, oldest first, for `report`: the app
+/// and the place, never what was typed.
+static SHOWN: Mutex<VecDeque<(Instant, String)>> = Mutex::new(VecDeque::new());
+
+fn note(what: String) {
+    let mut shown = lock(&SHOWN);
+    if shown.len() == REMEMBERED {
+        shown.pop_front();
+    }
+    shown.push_back((Instant::now(), what));
+}
+
+/// An app as its bundle identifier, or its pid when it has none.
+fn app_name(pid: i32) -> String {
+    objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid).and_then(|a| a.bundleIdentifier()).map(|b| b.to_string()).unwrap_or_else(|| format!("pid {pid}"))
+}
+
+/// The app in front, where the keys go unless a panel of another has the keyboard.
+fn front() -> Option<i32> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier())
+}
+
+/// Whether the apps are asked for their pages, for `rustybar msg caret` to do as the hints do.
+pub fn asks() -> bool {
+    HINTS_ASK.load(Ordering::SeqCst)
+}
 /// The last presses of the compose key and when they ended, oldest first.
 static PRESSES: Mutex<VecDeque<(Instant, Press)>> = Mutex::new(VecDeque::new());
 const REMEMBERED: usize = 20;
@@ -707,27 +833,177 @@ pub fn edge_tab(th: &Theme, height: f64) -> Node {
         .background(th.peach)
 }
 
-/// From the keyboard thread: a sequence started waiting for its keys, or stopped. The bars are
-/// told on the main thread, of a start only once it has lasted `MARK_AFTER`.
-fn show_mark(on: bool) {
-    let ticket = MARK_TICKET.fetch_add(1, Ordering::SeqCst) + 1;
-    crate::runtime::post(move |app| {
-        if !on {
-            if MARK.swap(false, Ordering::SeqCst) {
+/// What may come next in the sequence that waits, for the bar to show, and where the text
+/// cursor is, to show it there (none: under the bar). Nothing until the sequence has waited for
+/// a moment, nor when nothing goes on from there.
+pub fn suggested() -> Option<(Hints, Option<crate::caret::Spot>)> {
+    if !HINTS.load(Ordering::SeqCst) {
+        return None;
+    }
+    let typed = lock(&TYPED).clone()?;
+    let rules = lock(&RULES).clone()?;
+    Some((rules.hints(&typed), *lock(&SPOT))).filter(|(h, _)| !h.list.is_empty())
+}
+
+/// A key as the hints show it: its character on a cap.
+fn cap(th: &Theme, key: char) -> Node {
+    let label = if key == ' ' { "␣".to_string() } else { key.to_string() };
+    Node::row(vec![Node::text(label, th.font_with(Weight::Medium, 12.0), th.text)])
+        .justify(Justify::Center)
+        .min_width(20.0)
+        .height(20.0)
+        .pad(0.0, 5.0)
+        .radius(5.0)
+        .background(th.surface)
+        .border(1.0, th.overlay)
+}
+
+/// How many hints in a row: the five vowels, then the accents.
+const HINT_COLUMNS: usize = 5;
+/// How long a text shows in a hint, in characters: a sequence may type a whole sentence.
+const HINT_LENGTH: usize = 12;
+/// From the sides of the panel to what's in it, and from a hint to the next.
+pub const HINT_EDGE: f64 = 14.0;
+
+/// What may come next, for a window under the bar: the sign of the compose key and the keys so
+/// far, then a hint for each key that may come next (its caps, then what they give: one text for
+/// a sequence, a few for those that go on from there), then the keys that aren't for a sequence.
+pub fn hints_panel(th: &Theme, hints: &Hints) -> Node {
+    let t = crate::i18n::t;
+    let mut head = vec![Node::symbol("compose", 14.0, Weight::Bold, th.peach)];
+    head.extend(hints.typed.chars().map(|key| cap(th, key)));
+    head.push(Node::text(if hints.typed.is_empty() { t("premi un tasto", "press a key") } else { t("poi", "then") }, th.small_font(), th.subtext));
+    let short = |text: &str| if text.chars().count() > HINT_LENGTH { format!("{}…", text.chars().take(HINT_LENGTH - 1).collect::<String>()) } else { text.to_string() };
+    let cells: Vec<Node> = hints
+        .list
+        .iter()
+        .map(|hint| {
+            let mut row: Vec<Node> = hint.keys.chars().map(|key| cap(th, key)).collect();
+            let mut texts = hint.texts.iter().map(|text| short(text)).collect::<Vec<_>>().join(" ");
+            if hint.more {
+                texts.push_str(" …");
+            }
+            row.push(Node::text(texts, th.font_with(Weight::Regular, 15.0), th.text).padding(0.0, 0.0, 0.0, 4.0));
+            Node::row(row).key(format!("hint-{}", hint.keys)).gap(3.0).height(24.0).padding(0.0, HINT_EDGE, 0.0, 0.0)
+        })
+        .collect();
+    let columns = HINT_COLUMNS.min(cells.len());
+    let mut notes = Vec::new();
+    if hints.capitals {
+        notes.push(t("⇧ per le maiuscole", "⇧ for the capitals"));
+    }
+    if !hints.typed.is_empty() {
+        notes.push(t("⌫ torna indietro", "⌫ goes back"));
+    }
+    notes.push(t("esc annulla", "esc cancels"));
+    // Each cell has its room to the next on its right: so has the rest, and the panel none
+    Node::column(vec![
+        Node::row(head).key("head").gap(4.0).height(22.0).padding(0.0, HINT_EDGE, 0.0, 0.0),
+        Node::row(cells).key("hints").columns(columns).gap(4.0),
+        Node::text(notes.join("  ·  "), th.small_font(), th.subtext).key("notes").padding(0.0, HINT_EDGE, 0.0, 0.0),
+    ])
+    .align(Align::Start)
+    .gap(8.0)
+    .padding(10.0, 0.0, 10.0, HINT_EDGE)
+}
+
+/// From the keyboard thread: the sequence that waits for its keys has `typed` so far (`start`:
+/// it has just started), or none waits any more. The bars are told on the main thread.
+fn show(typed: Option<String>, start: bool) {
+    let mark = (start || typed.is_none()).then(|| MARK_TICKET.fetch_add(1, Ordering::SeqCst) + 1);
+    let hints = HINTS_TICKET.fetch_add(1, Ordering::SeqCst) + 1;
+    crate::runtime::post(move |app| follow(app, typed, mark, hints));
+}
+
+/// The bars after the sequence that waits, on the main thread. Its mark shows once it has lasted
+/// `MARK_AFTER` (`mark`, its ticket, when it has just started); its hints once no key has come for
+/// a while, and then they follow every key at once.
+fn follow(app: &mut crate::app::App, typed: Option<String>, mark: Option<u64>, hints: u64) {
+    let waits = typed.is_some();
+    *lock(&TYPED) = typed;
+    if !waits {
+        *lock(&SPOT) = None;
+        if MARK.swap(false, Ordering::SeqCst) | HINTS.swap(false, Ordering::SeqCst) {
+            app.mark_dirty();
+        }
+        return;
+    }
+    // A sequence starts: an app that must be asked for its pages before it says where its cursor
+    // is answers only later, so it's asked now, whether or not the hints show this time
+    if mark.is_some()
+        && HINTS_WANTED.load(Ordering::SeqCst)
+        && HINTS_AT_TEXT.load(Ordering::SeqCst)
+        && let Some(pid) = front()
+    {
+        let ask = HINTS_ASK.load(Ordering::SeqCst);
+        crate::runtime::spawn("caret", move || crate::caret::prepare(pid, ask));
+    }
+    if let Some(ticket) = mark
+        && MARK_WANTED.load(Ordering::SeqCst)
+    {
+        crate::runtime::after(MARK_AFTER, move |app| {
+            if MARK_TICKET.load(Ordering::SeqCst) == ticket && !MARK.swap(true, Ordering::SeqCst) {
                 app.mark_dirty();
             }
-        } else if MARK_WANTED.load(Ordering::SeqCst) {
-            crate::runtime::after(MARK_AFTER, move |app| {
-                if MARK_TICKET.load(Ordering::SeqCst) == ticket && !MARK.swap(true, Ordering::SeqCst) {
+        });
+    }
+    if HINTS.load(Ordering::SeqCst) {
+        app.mark_dirty();
+    } else if HINTS_WANTED.load(Ordering::SeqCst) {
+        crate::runtime::after(f64::from_bits(HINTS_AFTER.load(Ordering::SeqCst)), move |app| {
+            if HINTS_TICKET.load(Ordering::SeqCst) != hints || HINTS.load(Ordering::SeqCst) {
+                return;
+            }
+            if !HINTS_AT_TEXT.load(Ordering::SeqCst) {
+                HINTS.store(true, Ordering::SeqCst);
+                app.mark_dirty();
+                return;
+            }
+            // Whoever has the keyboard is asked where its cursor is on a thread that may wait
+            // for it; a key that comes meanwhile starts the wait again
+            let (front, ask) = (front(), HINTS_ASK.load(Ordering::SeqCst));
+            crate::runtime::spawn("caret", move || {
+                let (spot, pid) = crate::caret::locate(front, ask);
+                crate::runtime::post(move |app| {
+                    if HINTS_TICKET.load(Ordering::SeqCst) == hints && !HINTS.swap(true, Ordering::SeqCst) {
+                        *lock(&SPOT) = spot;
+                        let of = pid.map(app_name).unwrap_or_else(|| "nobody".to_string());
+                        note(match spot {
+                            Some(spot) if spot.cursor => format!("over the cursor of {of}"),
+                            Some(_) => format!("over the field of {of}, which doesn't say where its cursor is"),
+                            None => format!("under the bar: {of} doesn't say where its cursor is"),
+                        });
+                        app.mark_dirty();
+                    }
+                });
+            });
+            // An app that takes too long to answer isn't waited for
+            crate::runtime::after(LOCATE, move |app| {
+                if HINTS_TICKET.load(Ordering::SeqCst) == hints && !HINTS.swap(true, Ordering::SeqCst) {
+                    note("under the bar: no answer in time from the app with the keyboard".to_string());
                     app.mark_dirty();
                 }
             });
-        }
-    });
+        });
+    }
 }
 
-/// For `rustybar msg compose`: whether it's on, and how the last presses of the key went, in
-/// times alone, to see why a tap wasn't taken for one.
+/// For `rustybar msg hints`: the bar as with a sequence that has waited with `keys` so far, or
+/// with none again, without the keyboard: to see the mark and the hints (under the bar, wherever
+/// the text cursor is), with made-up data too. The next real sequence takes over.
+pub fn pretend(app: &mut crate::app::App, keys: Option<String>) {
+    MARK_TICKET.fetch_add(1, Ordering::SeqCst);
+    HINTS_TICKET.fetch_add(1, Ordering::SeqCst);
+    let waits = keys.is_some();
+    *lock(&TYPED) = keys;
+    *lock(&SPOT) = None;
+    MARK.store(waits && MARK_WANTED.load(Ordering::SeqCst), Ordering::SeqCst);
+    HINTS.store(waits, Ordering::SeqCst);
+    app.mark_dirty();
+}
+
+/// For `rustybar msg compose`: whether it's on, how the last presses of the key went, in times
+/// alone, to see why a tap wasn't taken for one, and where the last hints showed.
 pub fn report() -> String {
     let state = if !WANTED.load(Ordering::SeqCst) {
         "off"
@@ -762,6 +1038,13 @@ pub fn report() -> String {
         };
         out.push_str(&format!("  {:>4} s ago  down for {:>4} ms  {what}{keys}\n", when.elapsed().as_secs(), ms(press.held)));
     }
+    let shown = lock(&SHOWN);
+    if !shown.is_empty() {
+        out.push_str("the last hints, oldest first:\n");
+        for (when, what) in shown.iter() {
+            out.push_str(&format!("  {:>4} s ago  {what}\n", when.elapsed().as_secs()));
+        }
+    }
     out
 }
 
@@ -770,21 +1053,33 @@ thread_local! {
     static WATCH: std::cell::RefCell<Vec<crate::runtime::Listener>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Follows `[compose]`: at the start of the bar and at every reload, on the main thread. Never
-/// with made-up data, which asks for no permission and leaves the Mac as it is.
+/// Follows `[compose]`: at the start of the bar and at every reload, on the main thread. With
+/// made-up data it only takes the sequences, for `pretend`: the keyboard is never read, which
+/// asks for no permission and leaves the Mac as it is.
 pub fn apply(config: &ComposeConfig) {
-    if cfg!(test) || std::env::var_os("RUSTYBAR_MOCK").is_some() {
+    if cfg!(test) {
         return;
     }
     let rules = Rules::new(config);
     let about = format!("{}, {} sequences", rules.key.name, rules.len());
     *lock(&RULES) = Some(Arc::new(rules));
     GENERATION.fetch_add(1, Ordering::SeqCst);
-    WANTED.store(config.enabled, Ordering::SeqCst);
     MARK_WANTED.store(config.mark, Ordering::SeqCst);
+    HINTS_WANTED.store(config.hints, Ordering::SeqCst);
+    HINTS_AFTER.store(config.hints_after.max(0.0).to_bits(), Ordering::SeqCst);
+    HINTS_AT_TEXT.store(config.hints_at != "bar", Ordering::SeqCst);
+    // With made-up data no other app is touched
+    HINTS_ASK.store(config.hints_ask && std::env::var_os("RUSTYBAR_MOCK").is_none(), Ordering::SeqCst);
+    if std::env::var_os("RUSTYBAR_MOCK").is_some() {
+        return;
+    }
+    WANTED.store(config.enabled, Ordering::SeqCst);
+    // The bars are drawn again after this
     if !config.enabled || !config.mark {
-        // The bars are drawn again after this
         MARK.store(false, Ordering::SeqCst);
+    }
+    if !config.enabled || !config.hints {
+        HINTS.store(false, Ordering::SeqCst);
     }
     let tap = TAP.load(Ordering::SeqCst);
     if !config.enabled {
@@ -851,7 +1146,7 @@ fn start(ask: bool) {
             generation: 0,
             kept: Vec::new(),
             armed: None,
-            composing: false,
+            told: None,
         }));
         let events = [KEY_DOWN, KEY_UP, FLAGS_CHANGED].iter().chain(&MOUSE_DOWN).fold(0u64, |mask, kind| mask | 1 << kind);
         // kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault: it may swallow
@@ -894,8 +1189,8 @@ struct State {
     kept: Vec<*mut c_void>,
     /// What the timer is set for, in the time of the events.
     armed: Option<u64>,
-    /// What the bars were last told: a sequence waits for its keys.
-    composing: bool,
+    /// What the bars were last told: the keys so far of the sequence that waits for more.
+    told: Option<String>,
 }
 
 unsafe extern "C" fn callback(proxy: *mut c_void, kind: u32, event: *mut c_void, info: *mut c_void) -> *mut c_void {
@@ -984,14 +1279,15 @@ impl State {
         self.tell();
     }
 
-    /// Tells the bars when a sequence starts waiting for its keys, and when it stops. One that
-    /// starts and ends with the same event, its keys typed before the compose key came up, never
-    /// waited.
+    /// Tells the bars when a sequence starts waiting for its keys, at each key it takes, and when
+    /// it stops. One that starts and ends with the same event, its keys typed before the compose
+    /// key came up, never waited.
     fn tell(&mut self) {
-        let composing = self.engine.composing();
-        if composing != self.composing {
-            self.composing = composing;
-            show_mark(composing);
+        let typed = self.engine.typed();
+        if typed != self.told.as_deref() {
+            let start = self.told.is_none();
+            self.told = typed.map(String::from);
+            show(self.told.clone(), start);
         }
     }
 
@@ -1380,9 +1676,9 @@ mod tests {
         let deadline = t.engine.deadline(&t.rules).unwrap();
         assert_eq!(deadline, t.now - 10 * MS + 5_000 * MS);
         assert_eq!(t.engine.handle(&t.rules, Input::Tick, deadline - MS), Verdict::default());
-        assert!(t.engine.composing());
+        assert_eq!(t.engine.typed(), Some("'"));
         assert_eq!(t.engine.handle(&t.rules, Input::Tick, deadline), Verdict::default());
-        assert!(!t.engine.composing());
+        assert_eq!(t.engine.typed(), None);
         assert_eq!(t.engine.deadline(&t.rules), None);
     }
 
@@ -1443,6 +1739,70 @@ mod tests {
     }
 
     #[test]
+    fn what_may_come_next() {
+        let hint = |keys: &str, texts: &[&str]| Hint { keys: keys.into(), texts: texts.iter().map(|t| t.to_string()).collect(), more: false };
+        let r = rules(&[]);
+        // At the start: the vowels alone, then each accent with what it gives, then those that go
+        // on one way only, with all their keys; the capitals aren't said twice
+        let start = r.hints("");
+        assert!(start.capitals);
+        assert_eq!(start.list.len(), 18);
+        assert_eq!(start.list[0], hint("a", &["à"]));
+        assert_eq!(start.list[4], hint("u", &["ù"]));
+        assert_eq!(start.list[5], hint("'", &["á", "é", "í", "ó", "ú"]));
+        assert_eq!(start.list[8], hint("~", &["ã", "ñ", "õ"]));
+        assert_eq!(start.list[9], hint(",c", &["ç"]));
+        assert_eq!(start.list[10], hint("ss", &["ß"]));
+        assert!(start.list.contains(&hint("=e", &["€"])));
+        // As far as they go together: – and — both after two -
+        assert!(start.list.contains(&hint("--", &["–", "—"])));
+        assert!(start.list.iter().all(|h| h.keys.chars().all(|c| !c.is_uppercase())));
+        // After a key, what's left of those that go on from it
+        let acute = r.hints("'");
+        assert_eq!((acute.typed.as_str(), acute.capitals), ("'", true));
+        assert_eq!(acute.list, [hint("a", &["á"]), hint("e", &["é"]), hint("i", &["í"]), hint("o", &["ó"]), hint("u", &["ú"])]);
+        assert_eq!(r.hints("-").list, [hint("-", &["–", "—"])]);
+        let dashes = r.hints("--");
+        assert_eq!((dashes.list.as_slice(), dashes.capitals), ([hint(".", &["–"]), hint("-", &["—"])].as_slice(), false));
+        assert_eq!(r.hints("s").list, [hint("s", &["ß"])]);
+        // Nothing after a whole sequence, nor after what begins none
+        assert!(r.hints("e").list.is_empty());
+        assert!(r.hints("x").list.is_empty());
+        // The file's: the new ones first, as in the settings; one removed has no hint; a capital
+        // that isn't the capital of another has its own; one a shorter one stops is never reached
+        let r = rules(&[("->", "→"), ("'e", ""), ("SS", "ẞ"), ("e=", "€"), ("tm", "™"), ("TM", "™")]);
+        let start = r.hints("");
+        assert_eq!(start.list[0], hint("-", &["→", "–", "—"]));
+        assert_eq!(start.list[1], hint("SS", &["ẞ"]));
+        assert_eq!(start.list[2], hint("TM", &["™"]));
+        assert_eq!(start.list[3], hint("tm", &["™"]));
+        assert!(start.list.contains(&hint("e", &["è"])));
+        // Without é, É is no capital of another any more
+        assert_eq!(r.hints("'").list, [hint("a", &["á"]), hint("i", &["í"]), hint("o", &["ó"]), hint("u", &["ú"]), hint("E", &["É"])]);
+        // More than a hint has room for
+        let r = rules(&[("xa", "1"), ("xb", "2"), ("xc", "3"), ("xd", "4"), ("xe", "5"), ("xf", "6")]);
+        let x = r.hints("").list.into_iter().find(|h| h.keys == "x").unwrap();
+        assert_eq!((x.texts.len(), x.more), (5, true));
+    }
+
+    #[test]
+    fn the_keys_so_far() {
+        let mut t = Typist::new(&[]);
+        assert_eq!(t.engine.typed(), None);
+        t.compose(80);
+        assert_eq!(t.engine.typed(), Some(""));
+        t.key(27, "-");
+        assert_eq!(t.engine.typed(), Some("-"));
+        t.key(27, "-");
+        assert_eq!(t.engine.typed(), Some("--"));
+        t.key(BACKSPACE, "\u{8}");
+        assert_eq!(t.engine.typed(), Some("-"));
+        t.key(27, "-");
+        t.key(47, ".");
+        assert_eq!(t.engine.typed(), None);
+    }
+
+    #[test]
     fn keys_by_name() {
         assert_eq!(key("right_cmd").map(|k| k.code), Some(0x36));
         assert_eq!(key("Right-Option").map(|k| k.name), Some("right_alt"));
@@ -1451,6 +1811,8 @@ mod tests {
         let mut config = ComposeConfig::default();
         assert!(check(&config).is_empty());
         config.key = "hyper".into();
-        assert_eq!(check(&config).len(), 1);
+        config.hints_after = -1.0;
+        config.hints_at = "mouse".into();
+        assert_eq!(check(&config).len(), 3);
     }
 }

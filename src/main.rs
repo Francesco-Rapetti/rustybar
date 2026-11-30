@@ -2,6 +2,7 @@
 
 mod app;
 mod cache;
+mod caret;
 mod compose;
 mod config;
 mod display;
@@ -66,7 +67,7 @@ define_class!(
 
 const USAGE: &str = "usage:
   rustybar                 start the bar
-  rustybar msg <command>   talk to the running bar: reload, query, devices, compose, trigger <event> [k=v…], popup <widget>, peek <widget>, notice <widget>, settings [page], quit
+  rustybar msg <command>   talk to the running bar: reload, query, devices, compose, caret [pid], hints show [keys] | hide, trigger <event> [k=v…], popup <widget>, peek <widget>, notice <widget>, settings [page], quit
   rustybar check           check the config and the Lua widgets
   rustybar settings [page] the settings window of the dotfiles (as the Apple menu opens it)
   rustybar service install start RustyBar at login, and again if it crashes (a LaunchAgent)

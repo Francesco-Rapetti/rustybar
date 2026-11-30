@@ -187,6 +187,19 @@ impl Peek {
     }
 }
 
+/// What may come next in a sequence of the compose key (see `compose::hints_panel`): a window as
+/// a popup's, for as long as the hints show, over the text cursor of the app in front when that
+/// says where it is (see `caret`), else under the left end of the bar, on the screen that has the
+/// keyboard. The mouse goes through it; a click drops the sequence anyway.
+struct Hints {
+    display: u32,
+    window: Window,
+    surface: Surface,
+    /// By the text cursor: over it, or under it; where it was first put it stays, as far as it
+    /// fits, while the keys change its size.
+    over: Option<bool>,
+}
+
 /// How long the mouse rests on a pill before it grows, so that one crossed on the way somewhere
 /// else stays as it is; and how long it may be out of the grown one before it goes back.
 const PEEK_DELAY: f64 = 0.1;
@@ -220,6 +233,7 @@ pub struct App {
     pub bars: Vec<Bar>,
     pub popup: Option<Popup>,
     pub peek: Option<Peek>,
+    hints: Option<Hints>,
     /// The pill under the mouse in a bar: its display and its widget.
     hovered_pill: Option<(u32, String)>,
     /// Counts the mouse's comings and goings on the pills: a pending grow for an older one
@@ -332,6 +346,7 @@ pub fn start(mtm: MainThreadMarker) {
         bars: Vec::new(),
         popup: None,
         peek: None,
+        hints: None,
         hovered_pill: None,
         peek_ticket: 0,
         leave_ticket: 0,
@@ -449,6 +464,7 @@ impl App {
         self.theme = Theme::from_config(&self.config.theme);
         self.close_popup();
         self.drop_peek();
+        self.hints = None;
         self.generation = GEN.fetch_add(1, Ordering::Relaxed) + 1;
         self.slots.clear();
         crate::gfx::trim_cache(0);
@@ -1097,6 +1113,7 @@ impl App {
         if self.peek.is_some() && !self.render_peek(animate) {
             self.drop_peek();
         }
+        self.render_hints(animate);
         self.sync_field();
         crate::gfx::trim_cache(256);
         if !self.first_frame_logged && !self.bars.is_empty() {
@@ -1268,6 +1285,7 @@ impl App {
             SurfaceId::Bar(d) => self.bars.iter_mut().find(|b| b.display.id == d).map(|b| &mut b.surface),
             SurfaceId::Popup => self.popup.as_mut().and_then(|p| p.view.as_mut()).map(|(_, s)| s),
             SurfaceId::Peek => self.peek.as_mut().map(|p| &mut p.surface),
+            SurfaceId::Hints => self.hints.as_mut().map(|h| &mut h.surface),
         }
     }
 
@@ -1292,6 +1310,7 @@ impl App {
             SurfaceId::Bar(d) => Some(d),
             SurfaceId::Popup => self.popup.as_ref().map(|p| p.display),
             SurfaceId::Peek => self.peek.as_ref().map(|p| p.display),
+            SurfaceId::Hints => self.hints.as_ref().map(|h| h.display),
         };
         // An island's window is as wide as the bar, over it: outside its shape the mouse is on the
         // bar, at the same coordinates, or below it. A click below closes its popup
@@ -1493,13 +1512,7 @@ impl App {
             item.size,
         );
         let t = &self.theme;
-        let backdrop = if t.glass {
-            Backdrop::Glass
-        } else if t.popup_blur {
-            Backdrop::Blur
-        } else {
-            Backdrop::None
-        };
+        let backdrop = self.popup_backdrop();
         let mut surface = Surface::new(d.scale, t.highlight);
         surface.animate = false;
         // The pills of a `⋯` popup are on its glass already
@@ -1544,6 +1557,33 @@ impl App {
         self.sync_field();
     }
 
+    /// What a popup's window has behind it: the theme's glass, a blur or nothing.
+    fn popup_backdrop(&self) -> Backdrop {
+        let t = &self.theme;
+        if t.glass {
+            Backdrop::Glass
+        } else if t.popup_blur {
+            Backdrop::Blur
+        } else {
+            Backdrop::None
+        }
+    }
+
+    /// `content` as a popup's window shows it: on the theme's `base` with the border, or on its
+    /// glass with the veil.
+    fn popup_shell(&self, content: Node, key: &str) -> Node {
+        let t = &self.theme;
+        let alpha = if t.popup_blur { t.popup_opacity } else { 1.0 };
+        let tree = Node::column(vec![content]).key(key).radius(t.popup_radius);
+        if !t.glass {
+            tree.background(t.base.faded(alpha)).border(t.popup_border, t.surface)
+        } else if let Some(veil) = t.popup_veil() {
+            tree.background(veil)
+        } else {
+            tree
+        }
+    }
+
     /// Draws the popup and fits its window to it. False if the widget has no popup, or a `⋯` pill
     /// no widgets.
     fn render_popup(&mut self, animate: bool) -> bool {
@@ -1577,14 +1617,7 @@ impl App {
             }
         };
         let Some(content) = content else { return false };
-        let t = &self.theme;
-        let alpha = if t.popup_blur { t.popup_opacity } else { 1.0 };
-        let mut tree = Node::column(vec![content]).key("popup").radius(t.popup_radius);
-        if !t.glass {
-            tree = tree.background(t.base.faded(alpha)).border(t.popup_border, t.surface);
-        } else if let Some(veil) = t.popup_veil() {
-            tree = tree.background(veil);
-        }
+        let mut tree = self.popup_shell(content, "popup");
         tree.normalize();
         let layout = Layout { scale: d.scale };
         let (mut w, mut h) = layout.intrinsic(&tree, None);
@@ -1745,6 +1778,105 @@ impl App {
             }
         });
         self.dirty = true;
+    }
+
+    // ---- the hints of the compose key ----------------------------------------------------------
+
+    /// Shows what may come next in the sequence that waits (see `compose::suggested`), fits its
+    /// window to it, and takes it away when there's nothing to show any more. Where the eyes are:
+    /// over the text cursor, from its left, or under it with no room over it; and when the app
+    /// doesn't say where that is, or there's no room by it, under the left end of the bar of the
+    /// screen with the keyboard. Its size changes with the keys from the edge by the cursor, or
+    /// by the bar, so that what stays from a key to the next stays where it is.
+    fn render_hints(&mut self, animate: bool) {
+        let Some((hints, spot)) = crate::compose::suggested() else {
+            self.close_hints(animate);
+            return;
+        };
+        let mut tree = self.popup_shell(crate::compose::hints_panel(&self.theme, &hints), "hints");
+        tree.normalize();
+        let (margin, gap) = (self.config.bar.margin, self.config.bar.popup_gap);
+        let measure = |d: &DisplayInfo| {
+            let (w, h) = Layout { scale: d.scale }.intrinsic(&tree, None);
+            CGSize::new(w.ceil(), h.ceil())
+        };
+        // Accessibility counts from the top of the main display, Cocoa from its bottom
+        let main = self.bars.iter().map(|b| b.display.frame).find(|f| f.origin.x == 0.0 && f.origin.y == 0.0).map(|f| f.size.height);
+        let mut placed = None;
+        if let (Some(spot), Some(main)) = (spot, main) {
+            let r = spot.rect;
+            // The first key of the hints over the cursor; a field's edge and the window's together
+            let inset = if spot.cursor { crate::compose::HINT_EDGE } else { 0.0 };
+            let by = CGRect::new(CGPoint::new(r.origin.x - inset, main - r.origin.y - r.size.height), r.size);
+            let middle = CGPoint::new(r.origin.x, by.origin.y + r.size.height / 2.0);
+            if let Some(bar) = self.bars.iter().find(|b| in_frame(b.display.frame, middle)) {
+                // What the display has under its bar
+                let f = bar.display.frame;
+                let top = bar.window.panel.frame().origin.y - gap;
+                let room = CGRect::new(CGPoint::new(f.origin.x + margin, f.origin.y + margin), CGSize::new(f.size.width - 2.0 * margin, top - f.origin.y - margin));
+                let size = measure(&bar.display);
+                let prefer = self.hints.as_ref().and_then(|v| v.over);
+                placed = beside(by, size, room, prefer).map(|(origin, over)| (bar.display.clone(), CGRect::new(origin, size), Some(over)));
+            }
+        }
+        if placed.is_none() {
+            let focused = display::focused(self.mtm);
+            let Some(bar) = self.bars.iter().find(|b| Some(b.display.id) == focused).or(self.bars.first()) else { return };
+            let size = measure(&bar.display);
+            let below = bar.window.panel.frame().origin.y - gap;
+            let origin = CGPoint::new(bar.display.frame.origin.x + margin, below - size.height);
+            placed = Some((bar.display.clone(), CGRect::new(origin, size), None));
+        }
+        let Some((d, frame, over)) = placed else { return };
+        let laid = Layout { scale: d.scale }.place(&tree, 0.0, 0.0, frame.size.width, frame.size.height);
+        if self.hints.as_ref().is_some_and(|v| v.display != d.id) {
+            self.hints = None;
+        }
+        let new = self.hints.is_none();
+        if new {
+            let mut surface = Surface::new(d.scale, self.theme.highlight);
+            surface.animate = false;
+            let mut window = Window::new(self.mtm, SurfaceId::Hints, frame, NSPopUpMenuWindowLevel, &surface.root, self.popup_backdrop(), self.theme.popup_radius);
+            window.set_dark(self.theme.glass_dark);
+            window.set_ignores_mouse(true);
+            window.panel.setAlphaValue(0.0);
+            self.hints = Some(Hints { display: d.id, window, surface, over });
+        }
+        let Some(view) = self.hints.as_mut() else { return };
+        view.over = over;
+        view.window.set_frame(frame);
+        view.window.set_corner_radius(self.theme.popup_radius);
+        view.surface.render(&tree, &laid);
+        if new {
+            view.window.show();
+            let panel = view.window.panel.clone();
+            let fade = RcBlock::new(move |ctx: NonNull<NSAnimationContext>| {
+                unsafe { ctx.as_ref() }.setDuration(if animate { 0.12 } else { 0.0 });
+                panel.animator().setAlphaValue(1.0);
+            });
+            NSAnimationContext::runAnimationGroup(&fade);
+        }
+    }
+
+    fn close_hints(&mut self, animate: bool) {
+        let Some(view) = self.hints.take() else { return };
+        let panel = view.window.panel.clone();
+        let fade = RcBlock::new(move |ctx: NonNull<NSAnimationContext>| {
+            unsafe { ctx.as_ref() }.setDuration(if animate { 0.1 } else { 0.0 });
+            panel.animator().setAlphaValue(0.0);
+        });
+        NSAnimationContext::runAnimationGroup(&fade);
+        self.closing.push(view.window);
+        runtime::after(0.2, |app| {
+            if !app.closing.is_empty() {
+                app.closing.remove(0);
+            }
+            // As after a popup: what it drew, and the pages malloc keeps
+            if app.popup.is_none() && app.hints.is_none() && app.closing.is_empty() {
+                crate::gfx::trim_cache(0);
+                release_memory();
+            }
+        });
     }
 
     // ---- peek ----------------------------------------------------------------------------------
@@ -2388,6 +2520,26 @@ fn center_x(width: f64, between: [f64; 2], w: f64) -> f64 {
 
 /// A tip under the node at `of` in a popup `w` × `h`, over it if there's no room below; on more
 /// lines when long, and never out of the popup.
+/// `p` is on the screen `frame`.
+fn in_frame(frame: CGRect, p: CGPoint) -> bool {
+    p.x >= frame.origin.x && p.x < frame.origin.x + frame.size.width && p.y >= frame.origin.y && p.y < frame.origin.y + frame.size.height
+}
+
+/// Where a window of `size` goes by `spot`, a text cursor or a field (all in Cocoa coordinates,
+/// y up): over it, from its left edge, as far left as it must be to stay in `room`; under it with
+/// no room over it, or when `prefer` says it was under it already and it still fits there (true:
+/// over). True if over. Nowhere with no room on either side.
+fn beside(spot: CGRect, size: CGSize, room: CGRect, prefer: Option<bool>) -> Option<(CGPoint, bool)> {
+    const GAP: f64 = 6.0;
+    let x = spot.origin.x.clamp(room.origin.x, (room.origin.x + room.size.width - size.width).max(room.origin.x)).round();
+    let over = (spot.origin.y + spot.size.height + GAP).round();
+    let under = (spot.origin.y - GAP - size.height).round();
+    let fits = |side: bool| if side { over + size.height <= room.origin.y + room.size.height } else { under >= room.origin.y };
+    let first = prefer.unwrap_or(true);
+    let side = [first, !first].into_iter().find(|side| fits(*side))?;
+    Some((CGPoint::new(x, if side { over } else { under }), side))
+}
+
 fn tip_node(t: &Theme, layout: &Layout, text: &str, of: CGRect, w: f64, h: f64) -> Node {
     let font = t.font_with(Weight::Medium, t.small_size);
     let width = TIP_WIDTH.min(w - 28.0);
@@ -2495,6 +2647,27 @@ mod tests {
         assert_eq!(steady_spare(98.0, 112.0), 112.0);
         // None at all, never less
         assert_eq!(steady_spare(0.0, -20.0), 0.0);
+    }
+
+    #[test]
+    fn the_hints_go_over_the_cursor_or_under_it_or_nowhere() {
+        let rect = |x: f64, y: f64, w: f64, h: f64| CGRect::new(CGPoint::new(x, y), CGSize::new(w, h));
+        let room = rect(8.0, 8.0, 2544.0, 1380.0);
+        let size = CGSize::new(500.0, 179.0);
+        // Over it, from its left
+        assert_eq!(beside(rect(1000.0, 500.0, 0.0, 19.0), size, room, None), Some((CGPoint::new(1000.0, 525.0), true)));
+        // Near the right edge of the screen: as far left as it takes
+        assert_eq!(beside(rect(2400.0, 500.0, 0.0, 19.0), size, room, None), Some((CGPoint::new(2052.0, 525.0), true)));
+        // Near the top: under it
+        assert_eq!(beside(rect(1000.0, 1300.0, 0.0, 19.0), size, room, None), Some((CGPoint::new(1000.0, 1115.0), false)));
+        // Shorter after a key, it would fit over the cursor: it stays under it, where it was
+        let short = CGSize::new(309.0, 60.0);
+        assert_eq!(beside(rect(1000.0, 1300.0, 0.0, 19.0), short, room, None).map(|(_, over)| over), Some(true));
+        assert_eq!(beside(rect(1000.0, 1300.0, 0.0, 19.0), short, room, Some(false)), Some((CGPoint::new(1000.0, 1234.0), false)));
+        // Back to a size that doesn't fit where it was: the other side
+        assert_eq!(beside(rect(1000.0, 100.0, 0.0, 19.0), size, room, Some(false)).map(|(_, over)| over), Some(true));
+        // A screen with room for it on neither side
+        assert_eq!(beside(rect(100.0, 150.0, 0.0, 19.0), size, rect(8.0, 8.0, 800.0, 300.0), None), None);
     }
 
     #[test]

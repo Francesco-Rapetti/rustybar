@@ -761,6 +761,10 @@ key = "right_cmd"   # or right_alt, right_ctrl, right_shift, and the left_ ones
 tap = 0.3           # seconds from press to release, at most, for a tap
 timeout = 5         # seconds without a key after which a sequence is dropped; 0: never
 mark = true         # a tab at the left edge of the bar while a sequence waits for its keys
+hints = true        # the keys that may come next and what each gives…
+hints_after = 0.4   # …once a sequence has waited this many seconds for a key; 0: at once
+hints_at = "text"   # …over the text cursor; "bar": always under the bar
+hints_ask = true    # an app made with Electron or Chromium is asked for its pages, to know where that is
 
 [compose.sequences]
 "->" = "→"          # a new one
@@ -776,6 +780,34 @@ of the bar, on every screen, over the bar so that nothing in it moves: you see t
 is taken, as after a tap by mistake. It comes after a moment (0.15 s), so typing fast nothing
 flashes, and goes when the sequence ends or is dropped; `mark = false` turns it off.
 
+<p align="center"><img src="docs/screenshots/compose.png" width="532" alt="The tab with the compose sign at the left edge of the bar and, under it, the hints at the start of a sequence: each vowel on its key with its grave accent; the keys ', double quote, ^ and ~ each with the accented letters that follow it; then , c for ç, s s for ß, = e for €, the guillemets, the ellipsis, the dashes, ¿ and ¡; at the bottom, ⇧ for the capitals and esc cancels"></p>
+
+And when you don't remember how a sequence goes on, stop: after `hints_after` seconds without a
+key (0.4) the hints show. There's one for each key that may come next: its cap and what it
+gives, which is a character for a sequence that ends there, the keys left and the character for
+one that goes on one way only (`s` `s` ß), and the first few characters for those that go on
+from there (`'` á é í ó ú). From then they follow every key, Backspace too, to the end of the
+sequence; typed in one go, a sequence never shows them. A sequence that is another in capitals
+(`'` `E` for É) has no hint of its own: a line at the bottom says that ⇧ gives the capitals. The
+mouse goes through them. `hints = false` turns them off.
+
+They show where you're typing: over the text cursor, their first key above it, or under it when
+there's no room above. RustyBar asks whoever has the keyboard where its cursor is, through
+Accessibility, once, when the hints first show (the place, and the character before it, to tell
+the start of a line: neither is kept). That's the app in front, or a panel that took the keyboard
+without its app coming in front, as Raycast's does. Apps answer in their own ways, and some answers are no place at all, so
+each is checked; a field of a line or two that says nothing of its cursor has the hints over the
+field. An app that says nothing has them under the left end of the bar, on the screen you're
+typing on, as in the picture. `hints_at = "bar"` has them under the bar everywhere.
+
+The apps made with Electron or Chromium (Claude, VS Code, Slack, Chrome and the browsers made
+from it) keep their pages from Accessibility until something asks for them, and till then say
+nothing of their cursor. RustyBar asks, with `AXManualAccessibility`, at the first sequence typed in each (once
+for each time the app runs), and the app answers from its next change of focus: the very first
+hints in it may still be under the bar. From then on the app keeps its pages described for
+Accessibility, as it does for a screen reader, which is some more work for it, until it quits.
+`hints_ask = false` asks no app: there the hints stay under the bar.
+
 A sequence ends as soon as it's complete, so `e` and `e=` can't live together (the page says
 which is never reached). One that doesn't exist is typed as it is: a tap by mistake loses
 nothing. Esc, a click or a shortcut drop a sequence, Backspace takes its last key back, and a
@@ -790,7 +822,12 @@ keyboard: password fields, and Terminal with Secure Keyboard Entry.
 
 `rustybar msg compose` says whether it's on and how the last presses of the key went: how long
 it was down and what it was taken for (never what was typed), to see why a tap wasn't one and
-set `tap`.
+set `tap`; and where the last hints showed, with the app and whether it said where its cursor
+is. `rustybar msg hints show [keys]` draws the tab and the hints, under the bar, as with a
+sequence that has those keys so far, without the keyboard, and `rustybar msg hints hide` takes
+them away: to see them, with made-up data too. `rustybar msg caret` says who has the keyboard
+and what it answers about its cursor (the place and the kind of field, never the text), to see
+why the hints show where they do; `rustybar msg caret <pid>`, what that app answers.
 
 ## Lua widgets
 
@@ -893,7 +930,8 @@ The window runs in a process of its own, which ends when it closes: AppKit's con
 
 With `RUSTYBAR_MOCK` set to a folder, every widget but the clock reads `<folder>/<widget>.json`
 instead of your Mac, and their actions do nothing (`fn_keys` switches its own made-up mode, never
-the Mac's), for screenshots and demos. The compose key stays off, and no permission is asked.
+the Mac's), for screenshots and demos. The compose key stays off, and no permission is asked;
+`rustybar msg hints show` draws its hints all the same.
 [examples/mock](examples/mock) has one file for each, and the settings window edits the configs in
 [examples/mock/settings](examples/mock/settings) and applies nothing. AppKit's own flags pick
 another language:
@@ -910,7 +948,9 @@ RUSTYBAR_MOCK=examples/mock target/release/rustybar -AppleLanguages '(en)' -Appl
 rustybar msg reload                  reload the config
 rustybar msg query                   the widgets, their state, where they are and which gave way
 rustybar msg devices                 what `devices` shows, as JSON (name, kind, maker, link, level, charging, connected)
-rustybar msg compose                 the compose key: whether it's on, and how its last presses went
+rustybar msg compose                 the compose key: whether it's on, how its last presses went, where its last hints showed
+rustybar msg hints show [keys]       the compose key's tab and hints, as after those keys; hints hide: no more
+rustybar msg caret [pid]             who has the keyboard (or pid) and where it says its text cursor is, for the hints
 rustybar msg trigger <event> k=v…    send an event to every widget (Lua: event(self, name, args))
 rustybar msg popup <widget>          open or close a popup
 rustybar msg peek <widget>           grow a pill with its quick controls, as under the mouse, or back

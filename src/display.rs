@@ -21,17 +21,27 @@ pub struct DisplayInfo {
     pub large: bool,
 }
 
+/// The CGDirectDisplayID of a screen.
+fn id(screen: &NSScreen) -> u32 {
+    screen
+        .deviceDescription()
+        .objectForKey(&NSString::from_str("NSScreenNumber"))
+        .and_then(|o| o.downcast::<NSNumber>().ok())
+        .map(|n| n.unsignedIntValue())
+        .unwrap_or(0)
+}
+
+/// The screen that has the keyboard: the one of the window that takes the keys, of whichever app.
+pub fn focused(mtm: MainThreadMarker) -> Option<u32> {
+    NSScreen::mainScreen(mtm).map(|screen| id(&screen))
+}
+
 pub fn displays(mtm: MainThreadMarker, large_width: f64) -> Vec<DisplayInfo> {
     NSScreen::screens(mtm)
         .iter()
         .map(|screen| {
             let frame = screen.frame();
-            let description = screen.deviceDescription();
-            let id = description
-                .objectForKey(&NSString::from_str("NSScreenNumber"))
-                .and_then(|o| o.downcast::<NSNumber>().ok())
-                .map(|n| n.unsignedIntValue())
-                .unwrap_or(0);
+            let id = id(&screen);
             // The menu bar areas left and right of the notch; zero-sized without one
             let notch = (screen.safeAreaInsets().top > 0.0).then(|| {
                 let left = screen.auxiliaryTopLeftArea();

@@ -56,6 +56,17 @@ fn handle(mut stream: UnixStream) {
         return;
     }
     let words: Vec<String> = line.split_whitespace().map(String::from).collect();
+    // The app is asked on this thread, which may wait for it; the main one only says which app
+    if words.first().map(String::as_str) == Some("caret") {
+        let (tx, rx) = mpsc::channel::<Option<i32>>();
+        runtime::post(move |_| {
+            let _ = tx.send(objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier()));
+        });
+        let front = rx.recv_timeout(Duration::from_secs(2)).ok().flatten();
+        let reply = crate::caret::report(words.get(1).and_then(|w| w.parse().ok()), front, crate::compose::asks());
+        let _ = stream.write_all(reply.as_bytes());
+        return;
+    }
     let (tx, rx) = mpsc::channel::<String>();
     runtime::post(move |app| {
         let reply = match words.first().map(String::as_str) {
@@ -71,6 +82,10 @@ fn handle(mut stream: UnixStream) {
             Some("query") => app.describe(),
             Some("devices") => crate::widgets::devices::listing(),
             Some("compose") => crate::compose::report(),
+            Some("hints") if matches!(words.get(1).map(String::as_str), Some("show" | "hide")) => {
+                crate::compose::pretend(app, (words[1] == "show").then(|| words.get(2).cloned().unwrap_or_default()));
+                "ok".into()
+            }
             Some("trigger") if words.len() > 1 => {
                 let args = words[2..]
                     .iter()
@@ -99,7 +114,7 @@ fn handle(mut stream: UnixStream) {
                 runtime::after(0.1, |app| app.quit());
                 "ok".into()
             }
-            _ => "usage: rustybar msg ping | reload | redraw | query | devices | compose | trigger <event> [key=value…] | popup <widget> | peek <widget> | notice <widget> | settings [page] | quit".into(),
+            _ => "usage: rustybar msg ping | reload | redraw | query | devices | compose | caret [pid] | hints show [keys] | hints hide | trigger <event> [key=value…] | popup <widget> | peek <widget> | notice <widget> | settings [page] | quit".into(),
         };
         let _ = tx.send(reply);
     });

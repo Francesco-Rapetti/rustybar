@@ -1,5 +1,5 @@
-//! The page of the compose key (see `crate::compose`): its switch, the key and its times, and the
-//! sequences, each a row to change or remove. Those RustyBar comes with aren't in the file: one
+//! The page of the compose key (see `crate::compose`): its switch, the key and its times, what the
+//! bar shows of a sequence, and the sequences, each a row to change or remove. Those RustyBar comes with aren't in the file: one
 //! that changes is written under `[compose.sequences]`, one removed is written empty, and one set
 //! back to what it was goes away from the file, which keeps only what differs.
 
@@ -147,6 +147,41 @@ pub fn page(f: &mut Form) {
         )),
         &rb("compose.mark"),
         d.mark,
+    );
+    f.toggle_at(
+        t("Suggerimenti", "Hints"),
+        Some(t(
+            "Se ti fermi in una sequenza, compaiono i tasti che possono seguire e cosa scrivono; da lì seguono ogni tasto, fino alla fine",
+            "When you stop in a sequence, the keys that may come next show with what they type; from then they follow every key, to its end",
+        )),
+        &rb("compose.hints"),
+        d.hints,
+    );
+    f.number_at(
+        t("Suggerimenti dopo", "Hints after"),
+        Some(t("Secondi senza tasti prima che compaiano; 0, subito", "Seconds without a key before they show; 0, at once")),
+        &rb("compose.hints_after"),
+        d.hints_after,
+        Num::new(0.0, 3.0, 0.1, 1),
+    );
+    f.choice_at(
+        t("Posizione dei suggerimenti", "Place of the hints"),
+        Some(t(
+            "Sopra il cursore di testo dell'app in cui scrivi, dove l'app dice dov'è; dove non lo dice restano sotto la barra",
+            "Over the text cursor of the app you type in, where the app says where that is; where it doesn't they stay under the bar",
+        )),
+        &rb("compose.hints_at"),
+        opts(&[("text", t("Sopra il testo", "Over the text")), ("bar", t("Sotto la barra", "Under the bar"))]),
+        &d.hints_at,
+    );
+    f.toggle_at(
+        t("Chiedi il cursore alle app", "Ask the apps for their cursor"),
+        Some(t(
+            "Le app fatte con Electron o Chromium (Claude, VS Code, Slack, i browser…) non dicono dov'è il cursore finché non si chiede loro di mostrare le pagine ad Accessibilità: RustyBar lo chiede alla prima sequenza scritta in ognuna, e da allora l'app tiene pronta quella descrizione, che le costa un po' di lavoro",
+            "The apps made with Electron or Chromium (Claude, VS Code, Slack, the browsers…) don't say where their cursor is until they're asked to show their pages to Accessibility: RustyBar asks at the first sequence typed in each, and from then the app keeps that description ready, which is some work for it",
+        )),
+        &rb("compose.hints_ask"),
+        d.hints_ask,
     );
     let try_it = f.field("", t("tocca il tasto, poi e", "tap the key, then e"), 250.0, |_| {});
     f.row(t("Prova qui", "Try it here"), None, &try_it);

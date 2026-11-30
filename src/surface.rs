@@ -31,6 +31,8 @@ pub enum SurfaceId {
     Popup,
     /// A pill grown down under the mouse (see `Widget::peek`).
     Peek,
+    /// What may come next in a sequence of the compose key (see `compose::hints_panel`).
+    Hints,
 }
 
 #[derive(Clone, Copy, Debug)]

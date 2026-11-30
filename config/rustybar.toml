@@ -65,6 +65,10 @@ key = "right_cmd"         # or right_alt, right_ctrl, right_shift, and the left_
 tap = 0.3                 # seconds from its press to its release, at most, for a tap
 timeout = 5               # seconds without a key after which a sequence is dropped; 0: never
 mark = true               # a tab at the left edge of the bar while a sequence waits for its keys
+hints = true              # the keys that may come next and what each gives…
+hints_after = 0.4         # …once a sequence has waited this many seconds for a key; 0: at once
+hints_at = "text"         # …over the text cursor, where the app says where it is; "bar": under the bar
+hints_ask = true          # an app of Electron or Chromium is asked to show its pages, to know that
 
 # Over the sequences RustyBar comes with (the vowels with their accents, ç, ñ, ß, €, « », … –
 # —: the settings window lists them all), keys = text:

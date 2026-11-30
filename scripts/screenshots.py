@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# The README screenshots: each widget with its popup open under it, the right end of the bar and
-# the settings window, taken window by window (so nothing behind them shows) and put on a plain gradient. Run it with a
+# The README screenshots: each widget with its popup open under it, the right end of the bar, the
+# hints of the compose key and the settings window, taken window by window (so nothing behind them
+# shows) and put on a plain gradient. Run it with a
 # RustyBar started on made-up data, in English, with every widget in [layout], e.g.
 #   open -n target/RustyBar.app --env RUSTYBAR_CONFIG_DIR=<dir> --env RUSTYBAR_MOCK=$PWD/examples/mock \
 #     --args -AppleLanguages '(en)' -AppleLocale en_US
 # and the mouse on the main display, where the popups open. Needs Pillow and swiftc.
-# Usage: scripts/screenshots.py [OUT_DIR] [WIDGET…|printer|settings]; by default docs/screenshots, all.
+# Usage: scripts/screenshots.py [OUT_DIR] [WIDGET…|printer|compose|settings]; by default docs/screenshots, all.
 import os, subprocess, sys, tempfile, time
 from PIL import Image, ImageDraw
 
@@ -120,7 +121,7 @@ def shot(name, widget, commands):
     print(name, "with its popup" if popup else "")
 
 os.makedirs(OUT, exist_ok=True)
-names = [n for n in sys.argv[2:] if n != "settings"] or ([] if sys.argv[2:] else list(pos) + [n for n, (widget, _) in MORE.items() if widget in pos])
+names = [n for n in sys.argv[2:] if n not in ("compose", "settings")] or ([] if sys.argv[2:] else list(pos) + [n for n, (widget, _) in MORE.items() if widget in pos])
 for name in names:
     widget, commands = MORE.get(name, (name, OPEN.get(name, [["popup", name]])))
     shot(name, widget, commands)
@@ -131,6 +132,28 @@ if shown and not sys.argv[2:]:
     top = min(p[1] for p in shown) - MARGIN // 2
     save("bar", left, top, bx + bw, top + 28 + MARGIN, (left + MARGIN - 6, bx + bw))
     print("bar")
+
+# The compose key: its tab at the left edge of the bar and, under it, the hints at the start of a
+# sequence, as `msg hints` shows them without the keyboard. They're on the display that has the
+# keyboard, which may not be the main one: under whichever bar they hang from
+if not sys.argv[2:] or "compose" in sys.argv[2:]:
+    subprocess.run([RB, "msg", "hints", "show"], capture_output=True)
+    time.sleep(1.0)
+    hints = max((v for v in windows() if v[0] not in bars), key=lambda v: v[3] * v[4])
+    _, px, py, pw, ph = hints
+    over = next(w for w in windows() if w[0] in bars and w[1] <= px < w[1] + w[3] and 0 <= py - w[2] - w[4] < 60)
+    img, tabbed = grab(hints), grab(over)
+    _, ox, oy, _, oh = over
+    # The bar as far as its first widget, whose pills are at the same place on every display
+    first = min(pos.values())
+    edge = first[0] - bx + first[2] + 6
+    canvas = background(px - ox + pw + MARGIN, py + ph - oy + MARGIN + MARGIN // 2)
+    canvas.alpha_composite(tabbed.crop((0, 0, edge, oh)), (0, MARGIN // 2))
+    canvas.alpha_composite(img, (px - ox, py - oy + MARGIN // 2))
+    canvas.convert("RGB").save(os.path.join(OUT, "compose.png"), optimize=True)
+    subprocess.run([RB, "msg", "hints", "hide"], capture_output=True)
+    time.sleep(0.5)
+    print("compose")
 
 # The settings window, which runs in a process of its own, on the Home Assistant page
 if not sys.argv[2:] or "settings" in sys.argv[2:]:

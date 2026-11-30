@@ -26,8 +26,12 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   toccarla; `RUSTYBAR_CONFIG_DIR=<cartella> rustybar msg …` parla con lei. Per uno schermo stretto
   basta un `margin` grande; per il notch, un gruppo `center` (stesso codice: ogni lato il suo spazio).
 - `rustybar msg query` (widget, stato, posizione, peek, isola), `msg devices` (la lista di
-  `devices` in JSON), `msg compose` (il tasto Compose: acceso o no, e come sono andate le ultime
-  pressioni del tasto, solo tempi), `msg popup <widget>`, `msg peek <widget>`
+  `devices` in JSON), `msg compose` (il tasto Compose: acceso o no, come sono andate le ultime
+  pressioni del tasto, solo tempi, e dove sono comparsi gli ultimi suggerimenti), `msg hints show [tasti]` e `msg hints hide` (linguetta e
+  suggerimenti del tasto Compose come dopo quei tasti, senza tastiera, anche coi dati finti),
+  `msg caret [pid]` (chi ha la tastiera e cosa risponde sul cursore di testo, o cosa risponde
+  un'app: posto e tipo di campo, mai il testo),
+  `msg popup <widget>`, `msg peek <widget>`
   (la pill cresce come sotto il mouse; resta finché il mouse non passa sulla barra),
   `msg notice <widget>` (l'isola cresce da sola per 3 s, come a un cambio di traccia), `msg reload`,
   `msg trigger <evento> k=v…`, `msg settings [pagina]`, `msg quit`; `rustybar check` controlla
@@ -39,7 +43,8 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   inglese.
 - `scripts/screenshots.py`: gli screenshot del README in `docs/screenshots`, finestra per finestra
   (niente di quello che c'è dietro) su uno sfondo neutro, dalla barra coi dati finti in inglese e
-  ogni widget nel layout, più la finestra delle impostazioni (`settings` da solo la rifà); il mouse
+  ogni widget nel layout, più i suggerimenti del tasto Compose (`compose` da solo li rifà, con
+  `msg hints show`) e la finestra delle impostazioni (`settings` da solo la rifà); il mouse
   sullo schermo principale. Apre i popup delle chat su una chat e quello di `network` coi
   Dettagli (`msg trigger network_details`); `printer` è il popup di `home` sulla stampante
   (`MORE`). Prende solo `target/RustyBar.app`, mai la barra vera. Guardali tutti
@@ -74,7 +79,8 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `HIDFKeyMode` coi parametri di IOHIDSystem, preferenza e notifica di Impostazioni Tastiera),
   `hotkey.rs` (scorciatoie globali con gli hot key di Carbon, senza permessi; conta solo la prima
   pressione finché il tasto è giù), `compose.rs` (il tasto Compose: un event tap su un thread
-  suo, vedi Stato), `keymap.rs` (il tasto della dettatura preso in prestito, vedi
+  suo, vedi Stato), `caret.rs` (dov'è il cursore di testo dell'app davanti, con Accessibilità,
+  per i suggerimenti del tasto Compose), `keymap.rs` (il tasto della dettatura preso in prestito, vedi
   le chiamate), `service.rs` (LaunchAgent), `iokit.rs`,
   `input.rs` (il campo di testo dei popup: un `NSTextField` in un pannello figlio che prende la
   tastiera senza attivare l'app), `i18n.rs` (`t("italiano", "english")`), `mock.rs`, `net.rs` (WebSocket e richieste HTTP con
@@ -1203,6 +1209,113 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   che avevo appena fatto, col segno ancora da guardare, e ha ricaricato il LaunchAgent (`runs =
   1`): un `msg compose` in quel momento ha dato `timeout`. Da provare con l'utente: la linguetta
   dal vero (il ritardo di 0,15 s, il colore), sullo schermo col notch.
+- Tasto Compose, i suggerimenti (chiesti dall'utente il 26/11/2026: «un sistema di suggerimenti
+  delle sequenze»; la forma l'ho scelta io, senza mockup: da confermare con lui). Quando una
+  sequenza aspetta un tasto da `hints_after` secondi (0,4; `hints = false` li toglie, tutti e due
+  nella pagina delle impostazioni) sotto l'inizio della barra compare un riquadro coi tasti che
+  possono seguire e cosa danno; da lì segue ogni tasto subito (anche ⌫) fino alla fine della
+  sequenza. Scritta di fila, una sequenza non li mostra mai: l'attesa riparte a ogni tasto
+  (`HINTS_TICKET`, come `MARK_TICKET` che però conta solo inizio e fine). `compose::hints` è la
+  logica, coi test: fra le sequenze che continuano da lì (`Rules::reached`, nell'ordine di
+  `listing` e senza quelle che una più corta ferma prima), una voce per tasto successivo: se di lì
+  ne passa una sola, tutti i tasti che restano e il suo testo (`s` `s` ß), se no i tasti che
+  hanno in comune (`-` `-` per – e —) e i primi 5 testi. Una sequenza che è un'altra in
+  maiuscolo (tasti e testo uguali a `to_uppercase` dei suoi: `'E` → É) non ha una voce sua, e in
+  fondo c'è «⇧ per le maiuscole»: all'inizio 18 voci invece di 29, cinque per riga (le vocali,
+  poi gli accenti). Il thread del tap ora dice al main thread i tasti della sequenza in corso
+  (`State::told`, `show`, `follow`; `TYPED`), non solo se ce n'è una: restano lì finché dura, mai
+  nel log. Il riquadro (`compose::hints_panel`) è una finestra sua (`SurfaceId::Hints`,
+  `App::render_hints` a ogni render), con sfondo e vetro dei popup (`popup_shell`,
+  `popup_backdrop`, ora in comune con `render_popup`), al livello dei popup, che lascia passare
+  il mouse, sullo schermo che ha la tastiera (`display::focused`, `NSScreen::mainScreen`), fatta
+  quando serve e tolta alla fine con la pulizia dei popup. `msg hints show [tasti]` / `hide`
+  (`compose::pretend`) la disegna senza tastiera: `apply` coi dati finti ora prende le sequenze
+  (non legge mai la tastiera), così lo screenshot del README si fa come gli altri
+  (`screenshots.py compose`). Provato coi dati finti sulla barra di prova (inizio, `'`, `-`,
+  `--`, `s`; tema Mocha col vetro e senza; pagina delle impostazioni). Sulla barra vera dal
+  26/11/2026 (HEAD più solo questo lavoro), coi tasti mandati nel campo `Prova qui` e le finestre
+  della barra lette con CGWindowList: 22 controlli (niente a 0,25 s dal tocco, riquadro a 0,75 s,
+  cambia subito dopo `'`, via con la é; mai scrivendo di fila, anche con un tasto ogni 0,15 s;
+  l'attesa che riparte dopo `"`; ⌫ torna all'inizio; esc, secondo tocco e timeout lo tolgono),
+  poi i 26 casi di scrittura di prima. 35 MB in 2 processi, 0,55% CPU subito dopo le prove,
+  0 processi. Da provare con l'utente: la tastiera vera (0,4 s va bene?), il riquadro sul secondo
+  schermo e su quello col notch (provato solo sullo schermo principale: `mainScreen` di un'app
+  non attiva dovrebbe seguire la finestra che ha la tastiera), un layout di tastiera diverso.
+- Suggerimenti sopra il testo (l'utente lo stesso giorno, visto il riquadro sotto la barra:
+  «sarebbe possibile mostrarlo sopra il campo di testo in cui sto scrivendo?»). `hints_at`:
+  `text` (default) o `bar`, scelta nella pagina. `caret.rs` chiede all'app davanti dov'è il
+  cursore (`locate(pid)`, elemento a fuoco dell'app, timeout 0,25 s a domanda), una volta, quando
+  i suggerimenti stanno per comparire (i tasti di una sequenza sono inghiottiti: il cursore non
+  si muove), su un thread suo (`runtime::spawn("caret")`: la prima domanda a Slack prende
+  35–40 ms), poi `SPOT` e il render; un tasto arrivato nel frattempo fa ripartire l'attesa.
+  `App::render_hints` mette la finestra sopra il cursore (`beside`: bordo sinistro 14 pt prima,
+  così il primo tasto sta sopra il cursore; 6 pt di distanza; sotto se sopra non c'è posto, e
+  resta dal lato dove è nata mentre i tasti ne cambiano la misura; coordinate di Accessibilità
+  dall'alto dello schermo principale, girate in quelle di Cocoa), sullo schermo del cursore, sotto
+  la sua barra; senza risposta o senza posto, sotto la barra come prima. Imparato con uno script
+  che fa tutte le domande a un'app (per pid, senza portarla davanti):
+  Chromium (Slack) a `AXBoundsForRange` risponde un rettangolo vuoto in fondo allo schermo
+  (`0,1440 0x0`) ma a `AXSelectedTextMarkerRange` + `AXBoundsForTextMarkerRange` quello giusto
+  (largo 0, alto 19): quindi prima i marker; AppKit (`NSTextField`) i marker non li ha, e per un
+  intervallo vuoto dà il rettangolo una riga più su (y sbagliata dell'altezza), mentre il
+  carattere prima del cursore è giusto: quindi prima il bordo destro del carattere prima (non se
+  è un a capo: `AXStringForRange`), poi il sinistro di quello dopo, e l'intervallo vuoto solo
+  alla fine; ogni risposta è controllata (`sane`: alta fra 4 e 200 pt, dentro l'elemento) e un
+  campo di testo basso (fino a 80 pt) senza cursore vale da sé (`field`): il riquadro va sopra il
+  campo. VS Code, Claude e Dia (Electron e Chromium) non hanno un elemento a fuoco
+  (`kAXErrorNoValue`) finché niente chiede le loro pagine; Slack sì perché `call.rs` gliele
+  chiede per le chiamate (`AXManualAccessibility`). Mai `AXEnhancedUserInterface`, che fa
+  muovere male le finestre ad AeroSpace (vedi `call.rs`). Sulla barra vera dal 26/11/2026:
+  27 controlli coi tasti mandati nel campo `Prova qui` (campo vuoto: riquadro sopra il campo;
+  dopo una parola: sopra il cursore, stesso lato dopo ogni tasto), i 26 casi di scrittura,
+  `msg hints show` sotto la barra. 34 MB in 2 processi, 0,50% CPU, 0 processi. Da provare con
+  l'utente: Slack e le app native vere (Mail, Note, Telegram, WhatsApp), un testo su più righe,
+  il cursore vicino al bordo alto o destro dello schermo, il secondo schermo.
+- Suggerimenti, chiedere le pagine alle app (l'utente lo stesso giorno, saputo che in Claude,
+  Dia e VS Code restavano sotto la barra e perché: «Sì, prova»). `hints_ask` (default acceso,
+  interruttore nella pagina): un'app senza elemento a fuoco riceve `AXManualAccessibility`, una
+  volta per processo (`caret::KNOWN`), e da allora mostra le sue pagine ad Accessibilità finché
+  non esce (è lavoro in più per lei: non misurato). Risponde solo dal cambio di fuoco dopo
+  (Claude: niente a 2 s dalla richiesta, sì più tardi), quindi si chiede all'inizio di ogni
+  sequenza che aspetta (`caret::prepare`, su un thread), non solo quando i suggerimenti stanno
+  per comparire: i primi in un'app possono ancora stare sotto la barra. Provato con gli script
+  di prima, per pid: Claude dopo la richiesta mostra 1438 elementi e il campo dei messaggi
+  (`AXTextArea`; vuoto, i marker danno tutto il campo: allora vale come campo, senza i 14 pt);
+  VS Code 910, col suo `AXTextArea` alto 1 pt (vale come campo: `sane` vuole almeno 4 pt), e
+  nessuna voce «Screen Reader» nella finestra né dopo 2,5 s né più tardi (il timore era la
+  modalità screen reader); Dia, che l'attributo non lo elenca fra i suoi, lo prende lo stesso
+  (da 97 elementi a 1410, con la `AXWebArea`): quindi si chiede a qualunque app senza elemento
+  a fuoco, non solo a quelle che lo elencano; una che non lo conosce risponde «fatto» e non
+  cambia. `rustybar msg caret [pid]` (`caret::report`, sul thread dell'IPC, non sul main) dice
+  cosa risponde un'app. Sulla barra vera dal 26/11/2026: Claude davanti → «the field at
+  924,1358, 644 by 22»; Dia con un tasto a fuoco → nessun posto; di nuovo i 27 controlli e i 26
+  casi; 34 MB in 2 processi, 0,40% CPU, 0 processi. Non provato, perché vuol dire scrivere nelle
+  app dell'utente: il riquadro sopra il cursore in Claude, Dia, VS Code e Slack con del testo;
+  VS Code era in un workspace nascosto (finestre fuori schermo). Da provare con l'utente, e da
+  chiedergli se le app gli sembrano più lente.
+- Suggerimenti in Raycast (l'utente lo stesso giorno: «neanche su Raycast funzionano i
+  suggerimenti sopra l'input di testo»). Raycast, aperto dal suo tasto (⌘Spazio), è un pannello
+  che prende la tastiera senza che l'app venga davanti: `NSWorkspace.frontmostApplication` resta
+  l'app dietro, e `caret` chiedeva il cursore a quella (che in quel momento non ha niente a
+  fuoco: sotto la barra). Ora chi ha la tastiera lo dice l'elemento system-wide di
+  Accessibilità (`caret::keyboard`: `AXFocusedUIElement`, e il pid con `AXUIElementGetPid`); se
+  non risponde (un'app che non mostra le pagine), `AXFocusedApplication`, e solo alla fine l'app
+  davanti. Imparato: in uno strumento da riga di comando l'elemento system-wide risponde
+  `kAXErrorCannotComplete` subito, finché il processo non ha una `NSApplication`; aprire Raycast
+  con `open -a` lo attiva (davanti c'è Raycast, e dopo Esc resta davanti senza finestre: va
+  riattivata l'app di prima), mentre col tasto no: per provarlo si manda ⌘Spazio. Il timeout
+  non si mette sull'elemento system-wide (varrebbe per tutto il processo, anche per `call.rs` e
+  `wa.rs`): se chi ha la tastiera non risponde entro `LOCATE` (0,5 s) i suggerimenti escono
+  sotto la barra. `msg compose` ora elenca anche gli ultimi suggerimenti (`SHOWN`, `note`): sopra
+  il cursore o il campo di quale app, o sotto la barra perché l'app non dice dov'è il cursore;
+  così si vede cosa è successo dove l'utente dice che non va, senza indovinare. Il riquadro è al
+  livello 101, sopra il pannello di Raycast (livello 8). Provato sulla barra vera il 26/11/2026
+  con Raycast aperto da ⌘Spazio mandato come tasto: riquadro sopra il cursore a campo vuoto e
+  dopo una parola (`perchè` scritto nel campo, poi svuotato e chiuso), `msg caret` dice Raycast
+  e «the app in front is pid …»; poi di nuovo i 27 controlli e i 26 casi nel campo `Prova qui`.
+  33 MB in 2 processi, 0,50% CPU, 0 processi. Non provati: Spotlight e gli altri pannelli dello
+  stesso tipo. «Neanche» fa pensare che non andasse anche altrove: da chiedere all'utente dove,
+  e leggere `msg compose` dopo che ci ha provato.
 - `audio` fermo dopo un cambio di dispositivo (l'utente il 25/11/2026: «non riesco a cambiare né
   input né output»): il cambio riusciva (CoreAudio aveva i default nuovi) ma barra e popup
   restavano su quelli vecchi, per sempre. Deadlock, visto con `sample`: `watch_volumes` teneva il

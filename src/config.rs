@@ -167,6 +167,16 @@ pub struct ComposeConfig {
     pub timeout: f64,
     /// A tab at the left edge of the bar while a sequence waits for its keys.
     pub mark: bool,
+    /// The keys that may come next and what each gives, when a sequence has waited for a key for
+    /// `hints_after` seconds; then they follow every key.
+    pub hints: bool,
+    pub hints_after: f64,
+    /// Where they show: `text`, over the text cursor of the app in front, where it says where
+    /// that is, and under the bar where it doesn't; `bar`, always under the bar.
+    pub hints_at: String,
+    /// An app that keeps its pages from Accessibility, as Electron's do, is asked for them, once,
+    /// to know where its cursor is (see `caret`).
+    pub hints_ask: bool,
     /// Keys → text, over the sequences RustyBar comes with: `"->" = "→"` adds one, `e = "ę"`
     /// changes one, `"'e" = ""` removes one.
     pub sequences: BTreeMap<String, String>,
@@ -174,7 +184,7 @@ pub struct ComposeConfig {
 
 impl Default for ComposeConfig {
     fn default() -> Self {
-        ComposeConfig { enabled: false, key: "right_cmd".into(), tap: 0.3, timeout: 5.0, mark: true, sequences: BTreeMap::new() }
+        ComposeConfig { enabled: false, key: "right_cmd".into(), tap: 0.3, timeout: 5.0, mark: true, hints: true, hints_after: 0.4, hints_at: "text".into(), hints_ask: true, sequences: BTreeMap::new() }
     }
 }
 
