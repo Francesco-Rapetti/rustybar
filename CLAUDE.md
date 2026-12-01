@@ -512,6 +512,12 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `claude_max` → `Max`, più il multiplo dal rate limit tier: `Max 5×`), non da `auth status`, che
   tiene il piano del login (diceva `pro` dopo il passaggio a Max). Provato coi dati veri sulla barra
   di prova: Pro, Team, Max 5×.
+- `claude` senza l'account di `~/.claude` (l'utente l'1/12/2026: non ha più quell'account e la
+  pill non si toglieva: era fissa nel codice, `accounts` aggiunge soltanto): `default_account =
+  false` lo lascia fuori quando `accounts` ne ha altri (da solo resta), interruttore nella pagina
+  delle impostazioni. Sulla barra vera dall'1/12/2026 (HEAD più solo questo lavoro), nei dotfiles
+  in `rustybar.local.toml`: due account, `ready` su tutti e due gli schermi. Da provare:
+  l'interruttore nella pagina (non aperta), l'aspetto visto dall'utente.
 - `system` cede prima di `claude` (l'ha chiesto l'utente: `claude` conta di più): `slim_first`
   di default `audio`, `system`, `claude`, e la forma slim di `system` è quella compatta (solo la
   memoria). L'ordine di `fit` dice cosa conta meno, non cosa deve cedere: quando un passo serve

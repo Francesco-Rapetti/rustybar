@@ -285,6 +285,9 @@ critical = 90          # and red from here
 accounts = [{ dir = "~/.claude-work", color = "sky" }]
 ```
 
+`default_account = false` leaves out the account of `~/.claude` (one you no longer have), when
+`accounts` has others.
+
 With more than one account, each has its own pill and popup; when the bar has no room for them
 (after the volume sliders and the CPU and GPU of `system`, see `slim_first`) one pill shows the account whose usage went up last
 (the one in use; the busiest until one does) and its popup has them all.

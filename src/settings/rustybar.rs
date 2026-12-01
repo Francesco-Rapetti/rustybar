@@ -607,7 +607,7 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
         }
         "claude" => {
             claude(f, &spot);
-            &["color", "warning", "critical", "usage", "bars", "numbers", "accounts"]
+            &["color", "default_account", "warning", "critical", "usage", "bars", "numbers", "accounts"]
         }
         "now_playing" => {
             f.group(Some(t("Opzioni", "Options")));
@@ -998,6 +998,12 @@ fn claude(f: &mut Form, spot: &Spot) {
     let s = spot.k("color");
     let well = f.color_well(theme.color(&color), move |c| store::put(&s, Value::from(hex(c)), Some(&toml::Value::String("#d97757".into()))));
     f.row(t("Colore di ~/.claude", "Color of ~/.claude"), Some(t("L'account di Claude Code predefinito", "The default Claude Code account")), &well);
+    f.toggle_at(
+        t("Account di ~/.claude", "Account of ~/.claude"),
+        Some(t("Spento, restano solo gli altri account (se ce n'è almeno uno)", "Off, only the other accounts stay (when there's at least one)")),
+        &spot.k("default_account"),
+        true,
+    );
     f.number_at(t("Gialla da", "Yellow from"), Some(t("In percentuale del limite", "In percent of the limit")), &spot.k("warning"), 75.0, Num::new(0.0, 100.0, 1.0, 0));
     f.number_at(t("Rossa da", "Red from"), None, &spot.k("critical"), 90.0, Num::new(0.0, 100.0, 1.0, 0));
     let looks = opts(&[

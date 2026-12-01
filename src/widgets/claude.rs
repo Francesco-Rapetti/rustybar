@@ -9,7 +9,8 @@
 //!   not at all (`none`), `bars = "session"` leaves the session alone, over all of the pill, and
 //!   `numbers = false` leaves the lines to say it, with the numbers in the popup.
 //!   The account of `~/.claude` is orange; `accounts` adds others, each with its Claude Code config
-//!   dir (`CLAUDE_CONFIG_DIR`) and color. With more than one, each has its own pill, the others on
+//!   dir (`CLAUDE_CONFIG_DIR`) and color, and `default_account = false` leaves the one of
+//!   `~/.claude` out when there are others (an account that's gone). With more than one, each has its own pill, the others on
 //!   the left, with the time the session resets (`42% · 31% · 17:07`) and a popup of its own;
 //!   slim (when the bar has no room for them: after the volume sliders of `audio` and the CPU and
 //!   GPU of `system`, see `slim_first`) or compact, one pill, the account whose numbers went up last (the one in use;
@@ -378,6 +379,10 @@ impl Claude {
                 Err(e) => crate::log(&format!("claude: accounts: {e}")),
             }
         }
+        // Without the account of ~/.claude, when there's another to show
+        if options.bool("default_account") == Some(false) && accounts.len() > 1 {
+            accounts.remove(0);
+        }
         let mock = crate::mock::load::<Mock>("claude");
         let mut data = vec![None; accounts.len()];
         if let Some(m) = &mock {
@@ -714,7 +719,8 @@ impl Widget for Claude {
             return Some(self.pill(rx, self.single(), false, rx.toggle_popup()).key(rx.name));
         }
         // The others on the left of the one of ~/.claude
-        let order = (1..self.accounts.len()).chain([0]);
+        let first = usize::from(self.accounts[0].dir.is_none());
+        let order = (first..self.accounts.len()).chain(0..first);
         let pills = order.map(|i| self.pill(rx, i, true, rx.action(&format!("open:{i}")))).collect();
         Some(Node::row(pills).gap(th.item_gap).height(th.pill_height).key(rx.name))
     }
