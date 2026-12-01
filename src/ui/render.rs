@@ -565,6 +565,7 @@ impl Surface {
             }
             Kind::Bars { color } => layout_bars(entry, &layer, *color, laid.w, laid.h, motion, scale),
             Kind::Spinner { color } => layout_spinner(entry, &layer, *color, laid.w, laid.h, motion, scale),
+            Kind::Pulse { color, inset } => layout_pulse(entry, &layer, *color, *inset, (laid.w, laid.h), s.radius, motion),
             // The app's text field is over it, with what's typed; under it, while there's nothing,
             // what it's for
             Kind::Input { text, placeholder, font, dim, .. } => {
@@ -1338,32 +1339,36 @@ fn layout_bars(entry: &mut Entry, layer: &CALayer, color: Rgba, w: f64, h: f64, 
     }
 }
 
-/// The ring of `Kind::Spinner`, in the middle of `w`×`h`: three quarters of it, turning once a
-/// second at 30 frames a second at most; with `motion` off it stands still.
+/// The ring of `Kind::Spinner`, in the middle of `w`×`h`: a faint ring and, on it, a short arc
+/// that runs around at a steady pace, once every 0.8 s at 60 frames a second at most; with
+/// `motion` off it stands still.
 fn layout_spinner(entry: &mut Entry, layer: &CALayer, color: Rgba, w: f64, h: f64, motion: bool, scale: f64) {
     let d = w.min(h).max(0.0);
-    let line = (d / 7.0).max(1.5);
-    let ring = match entry.parts.get("spinner").cloned().and_then(|l| l.downcast::<CAShapeLayer>().ok()) {
+    let line = (d / 6.5).max(1.5);
+    let mut part = |name: &'static str, end: f64| match entry.parts.get(name).cloned().and_then(|l| l.downcast::<CAShapeLayer>().ok()) {
         Some(ring) => ring,
         None => {
             let ring = CAShapeLayer::new();
             ring.setContentsScale(scale);
             ring.setFillColor(None);
             ring.setLineCap(unsafe { kCALineCapRound });
-            ring.setStrokeEnd(0.75);
+            ring.setStrokeEnd(end);
             layer.addSublayer(&ring);
-            entry.parts.insert("spinner", Retained::into_super(ring.clone()));
+            entry.parts.insert(name, Retained::into_super(ring.clone()));
             ring
         }
     };
+    let (track, ring) = (part("spinner-track", 1.0), part("spinner", 0.26));
     let path = CGMutablePath::new();
     let r = (d - line) / 2.0;
     unsafe { CGMutablePath::add_arc(Some(&path), std::ptr::null(), d / 2.0, d / 2.0, r.max(0.0), 0.0, std::f64::consts::TAU, false) };
     transaction(false, 0.0, || {
-        ring.setFrame(rect((w - d) / 2.0, (h - d) / 2.0, d, d));
-        ring.setLineWidth(line);
-        ring.setStrokeColor(Some(&color.cg()));
-        ring.setPath(Some(&path));
+        for (ring, color) in [(&track, color.faded(0.25)), (&ring, color)] {
+            ring.setFrame(rect((w - d) / 2.0, (h - d) / 2.0, d, d));
+            ring.setLineWidth(line);
+            ring.setStrokeColor(Some(&color.cg()));
+            ring.setPath(Some(&path));
+        }
     });
     let turning = unsafe { ring.animationForKey(ns_string!("spin")) }.is_some();
     if motion && !turning {
@@ -1372,13 +1377,56 @@ fn layout_spinner(entry: &mut Entry, layer: &CALayer, color: Rgba, w: f64, h: f6
             anim.setFromValue(Some(&NSNumber::new_f64(0.0)));
             anim.setToValue(Some(&NSNumber::new_f64(std::f64::consts::TAU)));
         }
-        anim.setDuration(1.0);
+        anim.setDuration(0.8);
         anim.setRepeatCount(f32::INFINITY);
-        anim.setTimingFunction(Some(&CAMediaTimingFunction::functionWithControlPoints(0.0, 0.0, 1.0, 1.0)));
-        anim.setPreferredFrameRateRange(CAFrameRateRange::new(15.0, 30.0, 30.0));
+        anim.setPreferredFrameRateRange(CAFrameRateRange::new(30.0, 60.0, 60.0));
+        // In a transaction of its own: the ease of the render's would take the place of the
+        // animation's, and each turn would start slow and end slow
+        let linear = CAMediaTimingFunction::functionWithControlPoints(0.0, 0.0, 1.0, 1.0);
+        anim.setTimingFunction(Some(&linear));
+        CATransaction::begin();
+        CATransaction::setAnimationTimingFunction(Some(&linear));
         ring.addAnimation_forKey(&anim, Some(ns_string!("spin")));
+        CATransaction::commit();
     } else if !motion && turning {
         ring.removeAnimationForKey(ns_string!("spin"));
+    }
+}
+
+/// The line of `Kind::Pulse` along the edge of `w`×`h`, `inset` inside it, as round as `radius`: 2 pt thick, it fades
+/// almost away and comes back every 1.6 s, at 30 frames a second at most; with `motion` off it stands
+/// still, whole.
+fn layout_pulse(entry: &mut Entry, layer: &CALayer, color: Rgba, inset: f64, (w, h): (f64, f64), radius: f64, motion: bool) {
+    let line = match entry.parts.get("pulse").cloned() {
+        Some(line) => line,
+        None => {
+            let line = CALayer::new();
+            line.setBorderWidth(2.0);
+            layer.addSublayer(&line);
+            entry.parts.insert("pulse", line.clone());
+            line
+        }
+    };
+    transaction(false, 0.0, || {
+        let (w, h) = ((w - 2.0 * inset).max(0.0), (h - 2.0 * inset).max(0.0));
+        line.setFrame(rect(inset, inset, w, h));
+        line.setCornerRadius((radius - inset).max(0.0).min(h / 2.0));
+        line.setBorderColor(Some(&color.cg()));
+    });
+    let pulsing = unsafe { line.animationForKey(ns_string!("pulse")) }.is_some();
+    if motion && !pulsing {
+        let anim = CABasicAnimation::animationWithKeyPath(Some(ns_string!("opacity")));
+        unsafe {
+            anim.setFromValue(Some(&NSNumber::new_f64(1.0)));
+            anim.setToValue(Some(&NSNumber::new_f64(0.15)));
+        }
+        anim.setDuration(0.8);
+        anim.setAutoreverses(true);
+        anim.setRepeatCount(f32::INFINITY);
+        anim.setPreferredFrameRateRange(CAFrameRateRange::new(15.0, 30.0, 30.0));
+        line.addAnimation_forKey(&anim, Some(ns_string!("pulse")));
+    } else if !motion && pulsing {
+        line.removeAnimationForKey(ns_string!("pulse"));
     }
 }
 
@@ -1535,6 +1583,7 @@ fn kind_tag(kind: &Kind) -> &'static str {
         Kind::Skeleton => "skeleton",
         Kind::Bars { .. } => "bars",
         Kind::Spinner { .. } => "spinner",
+        Kind::Pulse { .. } => "pulse",
         Kind::Input { .. } => "input",
     }
 }

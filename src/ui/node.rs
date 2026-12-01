@@ -118,11 +118,21 @@ pub enum Kind {
     Bars {
         color: Rgba,
     },
-    /// Three quarters of a ring that turns by itself: something is going on. As round as the node
-    /// is small, its line a seventh as thick; Core Animation turns it in the window server, and it
-    /// stands still when the Mac asks for less motion.
+    /// A faint ring with a short arc that runs around it: something is going on. As round as the
+    /// node is small, its line a sixth as thick; Core Animation turns it in the window server, and
+    /// it stands still when the Mac asks for less motion.
     Spinner {
         color: Rgba,
+    },
+    /// A line 2 pt thick along the edge of the node, as round as it is, that fades and comes back by
+    /// itself: something waits for the user. Core Animation does it in the window server; it
+    /// stands still, whole, when the Mac asks for less motion.
+    Pulse {
+        color: Rgba,
+        /// How far inside the node's edge: the border of the node's parent is drawn over what's
+        /// in it.
+        #[serde(default)]
+        inset: f64,
     },
     /// A line of text to type, in a popup: the app puts a text field of macOS over it, which
     /// takes the keyboard when it's clicked, and when it first shows. Each change of the text goes

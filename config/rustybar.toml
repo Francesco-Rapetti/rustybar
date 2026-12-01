@@ -191,6 +191,8 @@ hints_ask = true          # an app of Electron or Chromium is asked to show its 
 # numbers = true          # false: the spark and the reset time alone, the numbers in the popup
 # accounts = [{ dir = "~/.claude-work", color = "sky" }]   # more Claude Code config dirs
 # default_account = true  # false: without the account of ~/.claude, only the ones of `accounts`
+# sessions = true  # the Claude Code sessions at work on the pill: a ring with how many work, a hand with how many wait for you
+# session_notice = true  # the pill grows for a moment when a session starts to wait for you
 #
 # Two widgets of the same kind: give the second a name of its own and its type.
 # [widgets.clock_utc]

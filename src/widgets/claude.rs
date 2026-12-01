@@ -30,6 +30,15 @@
 //!   `~/Library/Logs/rustybar-claude.log`, `-2.log` for the second account…). An account without
 //!   plan limits (an API key) or whose numbers can't be read says so in a yellow tile; without
 //!   Claude Code, a red one. At the bottom, the usage page on claude.ai.
+//! - Sessions (`sessions`, on by default): what Claude Code is doing, on the pill of its account
+//!   (on the single pill, of all of them). After the numbers a ring that turns while a session
+//!   works, in the account's color, with how many do; and a yellow hand with how many wait for
+//!   the user (a question, a permission), while a yellow line along the pill's edge fades and
+//!   comes back. When one starts to wait the pill grows by itself for a moment (`session_notice`)
+//!   with its name, what it waits for and the spark of its account (the pill of that account alone, when each has
+//!   its own). In the popup, under each
+//!   account, its sessions at work: name, folder, and whether it works or waits. From the file
+//!   each session keeps in its config dir (see `sessions`): on events, nothing read on a timer.
 //! - Data: Claude Code itself, the only way to these numbers: `claude auth status --json` and
 //!   `claude -p` answering the `get_usage` control request (the data of `/usage`) without sending
 //!   a message, so without using the plan; Claude Code renews an expired login by itself and asks
@@ -46,6 +55,7 @@ use objc2_foundation::{NSString, NSUserDefaults, ns_string};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::sessions::{self, Session};
 use super::{Cx, Event, Rx, Widget, gauge};
 use crate::config::Options;
 use crate::gfx::{Rgba, Weight};
@@ -125,6 +135,18 @@ struct Mock {
     accounts: Vec<Setup>,
     data: Vec<Account>,
     latest: Option<usize>,
+    /// The sessions at work of each account.
+    sessions: Vec<Vec<Session>>,
+}
+
+/// What a session waits for from the user, from what Claude Code calls it.
+fn waits_for(what: &str) -> &'static str {
+    match what {
+        "input needed" => t("Aspetta una tua risposta", "Waits for your answer"),
+        "sandbox request" => t("Chiede l'accesso alla rete", "Asks for network access"),
+        "goal proposal" => t("Propone un obiettivo", "Proposes a goal"),
+        _ => t("Aspetta te", "Waits for you"),
+    }
 }
 
 fn defaults() -> Option<Retained<NSUserDefaults>> {
@@ -368,6 +390,16 @@ pub struct Claude {
     warning: f64,
     critical: f64,
     mock: bool,
+    /// The sessions at work of each account, as `sessions::watch` last said (`sessions`).
+    sessions: Vec<Vec<Session>>,
+    show_sessions: bool,
+    /// The pill grows when a session starts to wait (`session_notice`).
+    session_notice: bool,
+    /// The session that started to wait last, and its account: what the notice shows.
+    asked: Option<(usize, Session)>,
+    /// False until the first reading: what waits then isn't news.
+    listed: bool,
+    watch: Option<sessions::Watch>,
 }
 
 impl Claude {
@@ -425,8 +457,90 @@ impl Claude {
             missing: false,
             warning: options.f64("warning").unwrap_or(75.0),
             critical: options.f64("critical").unwrap_or(90.0),
+            sessions: (0..n).map(|i| mock.as_ref().and_then(|m| m.sessions.get(i).cloned()).unwrap_or_default()).collect(),
+            show_sessions: options.bool("sessions").unwrap_or(true),
+            session_notice: options.bool("session_notice").unwrap_or(true),
+            asked: None,
+            listed: mock.is_some(),
+            watch: None,
             mock: mock.is_some(),
         }
+    }
+
+    /// The sessions at work changed: `lists` has them, an account each. One that wasn't waiting
+    /// and is now grows the pill, unless it's the first reading.
+    fn took(&mut self, mut lists: Vec<Vec<Session>>, cx: &mut Cx) {
+        lists.resize(self.accounts.len(), Vec::new());
+        let was: Vec<i32> = self.sessions.iter().flatten().filter(|s| s.waiting.is_some()).map(|s| s.pid).collect();
+        let news = lists.iter().enumerate().flat_map(|(i, list)| list.iter().map(move |s| (i, s))).find(|(_, s)| s.waiting.is_some() && !was.contains(&s.pid)).map(|(i, s)| (i, s.clone()));
+        let first = !std::mem::replace(&mut self.listed, true);
+        self.sessions = lists;
+        if let Some(asked) = news.filter(|_| !first && self.session_notice) {
+            self.asked = Some(asked);
+            cx.notice();
+        }
+        cx.redraw();
+    }
+
+    /// The sessions a pill tells of: those of account `i`, or of all of them on the single pill.
+    fn at_work(&self, i: Option<usize>) -> Vec<&Session> {
+        if !self.show_sessions {
+            return Vec::new();
+        }
+        match i {
+            Some(i) => self.sessions[i].iter().collect(),
+            None => self.sessions.iter().flatten().collect(),
+        }
+    }
+
+    /// After a pill's numbers: a ring that turns with how many sessions work, in `color`, and a
+    /// yellow hand with how many wait for the user; all in `ink` over a fill.
+    fn activity(&self, rx: &Rx, sessions: &[&Session], color: Rgba, ink: Option<Rgba>) -> Option<Node> {
+        let th = rx.theme;
+        let waiting = sessions.iter().filter(|s| s.waiting.is_some()).count();
+        let working = sessions.len() - waiting;
+        let font = th.font_with(Weight::Semibold, th.font_size - 1.0);
+        let mut signs = Vec::new();
+        if working > 0 {
+            signs.push(Node::new(Kind::Spinner { color: ink.unwrap_or(color) }).size(12.0, 12.0).key("ring"));
+            signs.push(Node::text(working.to_string(), font.clone(), ink.unwrap_or(th.text)).key("working"));
+        }
+        if waiting > 0 {
+            let yellow = ink.unwrap_or(th.yellow);
+            signs.push(Node::symbol("hand.raised.fill", 11.0, Weight::Bold, yellow).key("hand"));
+            signs.push(Node::text(waiting.to_string(), font, yellow).key("waiting"));
+        }
+        (!signs.is_empty()).then(|| Node::row(signs).gap(3.0).align(Align::Center).padding(0.0, 0.0, 0.0, 2.0).key("sessions"))
+    }
+
+    /// The sessions at work of account `i` in its part of the popup: a ring or a hand, the name,
+    /// the folder when it's not the name, and whether it works or waits.
+    fn session_rows(&self, rx: &Rx, i: usize) -> Option<Node> {
+        let th = rx.theme;
+        let small = th.small_font();
+        let rows: Vec<Node> = self
+            .at_work(Some(i))
+            .into_iter()
+            .enumerate()
+            .map(|(n, s)| {
+                let sign = match &s.waiting {
+                    Some(_) => Node::symbol("hand.raised.fill", 11.0, Weight::Bold, th.yellow),
+                    None => Node::new(Kind::Spinner { color: self.color(rx, i) }).size(12.0, 12.0),
+                };
+                let (state, color) = match &s.waiting {
+                    Some(_) => (t("Aspetta te", "Waits for you"), th.yellow),
+                    None => (t("Al lavoro", "Working"), th.subtext),
+                };
+                let mut row = vec![Node::row(vec![sign.key("sign")]).width(26.0).justify(Justify::Center).key("badge"), Node::text(s.name.clone(), th.font(), th.text).max_width(136.0).key("name")];
+                if s.folder != s.name && !s.folder.is_empty() {
+                    row.push(Node::text(s.folder.clone(), small.clone(), th.subtext).max_width(60.0).key("folder"));
+                }
+                row.push(Node::spacer());
+                row.push(Node::text(state, small.clone(), color).key("state"));
+                Node::row(row).gap(8.0).align(Align::Center).width(WIDE).height(22.0).key(format!("session-{n}"))
+            })
+            .collect();
+        (!rows.is_empty()).then(|| Node::column(rows).key("sessions"))
     }
 
     fn color(&self, rx: &Rx, i: usize) -> Rgba {
@@ -558,6 +672,8 @@ impl Claude {
     /// says, in the account's color, which turns yellow and red as the numbers do.
     fn pill(&self, rx: &Rx, i: usize, time: bool, action: Action) -> Node {
         let th = rx.theme;
+        // Each pill its account's sessions; the single one, everybody's
+        let sessions = self.at_work(time.then_some(i));
         let usage = self.data[i].as_ref().and_then(|a| Some((a, a.session.as_ref()?, a.week.as_ref()?)));
         // Without the levels the numbers are all there is
         let numbers = self.numbers || self.look.is_none();
@@ -577,6 +693,7 @@ impl Claude {
                     children.push(Node::text(label.join(" · "), th.font(), ink.unwrap_or(c)).key("label"));
                 }
             }
+            children.extend(self.activity(rx, &sessions, self.color(rx, i), ink));
             // The image has room around the spark: less padding on its side
             Node::row(children).gap(4.0).padding(0.0, th.pill_padding, 0.0, (th.pill_padding - 4.0).max(0.0)).height(th.pill_height)
         };
@@ -590,7 +707,13 @@ impl Claude {
             (Some(_), Some((_, s, w))) => ((self.bars == Bars::Both).then(|| band(w.percent, true)), Some(band(s.percent, false))),
             _ => (None, None),
         };
-        gauge::pill(rx, self.look.unwrap_or(gauge::Look::Line), &row, top, bottom, action).key(format!("account-{i}"))
+        let mut pill = gauge::pill(rx, self.look.unwrap_or(gauge::Look::Line), &row, top, bottom, action);
+        // One waits for the user: a line along the pill's edge, inside its border, that fades
+        // and comes back
+        if sessions.iter().any(|s| s.waiting.is_some()) {
+            pill = pill.push(Node::new(Kind::Pulse { color: th.yellow, inset: th.pill_border }).radius(gauge::round(rx)).level(1.0).key("pulse"));
+        }
+        pill.key(format!("account-{i}"))
     }
 
     /// The header of account `i`: its spark, name and plan, the email and the organization (or
@@ -669,6 +792,7 @@ impl Claude {
     fn account(&self, rx: &Rx, i: usize) -> Node {
         let th = rx.theme;
         let mut rows = vec![self.header(rx, i)];
+        rows.extend(self.session_rows(rx, i));
         match &self.data[i] {
             None => {}
             Some(a) if !a.logged_in => {
@@ -709,6 +833,11 @@ impl Widget for Claude {
         if self.mock {
             return;
         }
+        if self.show_sessions {
+            let dirs = self.accounts.iter().map(|a| expand(a.id()).join("sessions")).collect();
+            let handle = cx.handle::<Claude>();
+            self.watch = sessions::watch(dirs, move |lists| handle.send(move |w, cx| w.took(lists, cx)));
+        }
         self.refresh_all(false, cx);
         cx.every::<Claude>(EVERY, |w, cx| w.refresh_all(false, cx));
     }
@@ -740,6 +869,26 @@ impl Widget for Claude {
         }
         rows.push(rx.row_button(vec![Node::text(t("Apri l'utilizzo su claude.ai", "Open Usage on claude.ai"), th.font(), th.primary)], vec![], rx.action("usage")).key("usage"));
         Some(rx.popup(WIDE, rows).gap(14.0).padding(10.0, 8.0, 6.0, 8.0))
+    }
+
+    /// The session that started to wait: a hand, its name and what it waits for, and the spark
+    /// of its account. A click opens the popup.
+    fn notice(&self, rx: &Rx) -> Option<Node> {
+        let th = rx.theme;
+        let (i, s) = self.asked.as_ref()?;
+        let hand = Node::row(vec![Node::symbol("hand.raised.fill", 14.0, Weight::Bold, th.yellow).key("hand")]).justify(Justify::Center).align(Align::Center).size(32.0, 32.0).radius(16.0).background(th.yellow.faded(0.18)).key("badge");
+        let mut detail = waits_for(s.waiting.as_deref().unwrap_or("")).to_string();
+        if s.folder != s.name && !s.folder.is_empty() {
+            detail = format!("{detail} · {}", s.folder);
+        }
+        let lines = Node::column(vec![Node::text(s.name.clone(), th.font_with(Weight::Semibold, th.font_size + 1.0), th.text).max_width(230.0).key("name"), Node::text(detail, th.font(), th.subtext).max_width(230.0).key("detail")]).gap(2.0).grow().key("lines");
+        Some(Node::row(vec![hand, lines, self.spark(rx, *i, None)]).gap(10.0).align(Align::Center).padding(2.0, 12.0, 12.0, 12.0).min_width(320.0).click(rx.action(&format!("open:{i}"))).hover(Rgba(0.0, 0.0, 0.0, 0.0)))
+    }
+
+    /// With a pill each, the one of the account whose session waits.
+    fn notice_part(&self, rx: &Rx) -> Option<String> {
+        let (i, _) = self.asked.as_ref()?;
+        self.pills(rx).then(|| format!("account-{i}"))
     }
 
     fn ready(&self) -> bool {
@@ -791,6 +940,19 @@ impl Widget for Claude {
         match event {
             Event::Wake => self.refresh_all(false, cx),
             Event::Trigger { name, .. } if name == "claude_update" => self.refresh_all(false, cx),
+            // With the made-up data: `account=N working=N waiting=N`, the sessions of an account
+            Event::Trigger { name, args } if name == "claude_sessions" && self.mock => {
+                let number = |key: &str| args.get(key).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+                let (working, waiting) = (number("working").min(9), number("waiting").min(9));
+                const NAMES: [&str; 4] = ["Fix the cart total", "Write the release notes", "Review the login flow", "Tidy the tests"];
+                let mut lists = self.sessions.clone();
+                if let Some(list) = lists.get_mut(number("account")) {
+                    *list = (0..working + waiting)
+                        .map(|n| Session { pid: 1000 + n as i32, name: NAMES[n % 4].into(), folder: "shop".into(), waiting: (n >= working).then(|| "input needed".to_string()) })
+                        .collect();
+                }
+                self.took(lists, cx);
+            }
             Event::PopupOpened => {
                 self.ticking += 1;
                 self.tick(self.ticking, cx);

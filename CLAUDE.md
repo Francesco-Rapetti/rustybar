@@ -518,6 +518,63 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   delle impostazioni. Sulla barra vera dall'1/12/2026 (HEAD più solo questo lavoro), nei dotfiles
   in `rustybar.local.toml`: due account, `ready` su tutti e due gli schermi. Da provare:
   l'interruttore nella pagina (non aperta), l'aspetto visto dall'utente.
+- Sessioni di Claude Code sulle pill di `claude` (chieste dall'utente l'1/12/2026: «mostrasse
+  animatamente se claude ha una sessione in esecuzione, quante, e se qualcuna ha bisogno di un mio
+  input»; forma scelta da lui fra tre mockup: C, anello e mano; e la pill che cresce). Fonte:
+  il file che ogni sessione tiene in `<config dir>/sessions/<pid>.json` (`status` `busy`, `idle`
+  o `waiting` con `waitingFor`: `input needed`, `dialog open`, `sandbox request`…; `name`, `cwd`;
+  `spare` per quelle tenute calde dall'app desktop), visto dal vero anche per le sessioni
+  dell'app desktop (una domanda aperta scrive `waiting`/`input needed`). `sessions.rs`: un thread
+  con kqueue sulle cartelle, su ogni file (riaperti a ogni giro: non si sa se sono riscritti o
+  rinominati) e sui processi delle sessioni al lavoro (`EVFILT_PROC`/`NOTE_EXIT`: un crash lascia
+  il file su `busy`); un file letto a metà vale quello di prima; niente timer né processi. Pill:
+  dopo i numeri l'anello (`Kind::Spinner`) nel colore dell'account con quante lavorano, una mano
+  gialla con quante aspettano, e `Kind::Pulse` (nuovo nel motore: una linea lungo il bordo del
+  nodo che sfuma e torna, nel window server) gialla sulla pill; ogni pill il suo account, la pill
+  unica tutte. `Widget::notice`: nome della sessione, cosa aspetta, scintilla dell'account, quando
+  una comincia ad aspettare (non alla prima lettura); con più pill cresce tutto il gruppo. Popup:
+  le sessioni al lavoro sotto ogni account. `sessions = false`, `session_notice = false`
+  (interruttori nella pagina). Dati finti: `sessions` in `claude.json`, `msg trigger
+  claude_sessions account=N working=N waiting=N`. Provato coi dati finti sulla barra di prova
+  (pill, crescita sullo schermo del mouse, popup) e coi dati veri in sola lettura (due account:
+  1 al lavoro e 1 in attesa, come dicevano i file): 14 MB, 0,05% CPU, 0 processi in 20 s. Sulla
+  barra vera dall'1/12/2026, 11:57 (HEAD più solo questo lavoro): anello col 2 sull'Odyssey e
+  sulla pill unica slim del MQ16AHE. Da provare: il notch, gli interruttori
+  nella pagina (non aperta), una richiesta di permesso vera (quale `waitingFor` scrive), una
+  sessione del terminale, lo screenshot del README da rifare.
+- `Kind::Spinner` a cometa (l'utente l'1/12/2026: «non mi piace l'animazione degli spinner»,
+  di tutta la barra: `claude`, `deck`; scelta fra cinque mockup). Prima tre quarti di anello a
+  giro costante. Provati i raggi di macOS (otto, accesi in giro): a 12 pt su uno schermo 1x
+  sono troppo sottili, l'utente non li ha voluti. Ora un anello tenue (colore a 0,25) sempre
+  visibile e sopra un arco corto pieno (0,26 del giro) che corre, più veloce a metà (0,9 s,
+  ease 0.5, 0.15, 0.5, 0.85), tratto un sesto e mezzo del diametro; sempre nel window server.
+  Provato coi dati finti sulla barra di prova a fotogrammi (senso orario): 13 MB, 0,05% CPU,
+  0 processi in 20 s. Sulla barra vera dall'1/12/2026, 12:10 (HEAD più le sessioni di `claude`
+  e questo): 33 MB in 2 processi, 0,40% CPU, 0 processi in 30 s. Da vedere con l'utente: lo
+  spinner del deck di VS Code con un task vero.
+- Poi, lo stesso giorno, tre cose che all'utente non piacevano. (1) La cometa che accelera a
+  metà giro: ora a velocità costante, 0,8 s a giro, fino a 60 fps (scelta sua fra quattro
+  mockup). (2) Il bordo dell'attesa «illumina solo le curve e si vede poco»: il bordo di un
+  layer è disegnato sopra i suoi sottolayer, quindi quello della pill copriva la metà esterna
+  della linea di `Kind::Pulse` sui tratti dritti; ora `Pulse` ha `inset` (qui `pill_border`), è
+  di 2 pt e scende a 0,15 (scelta sua: W3, bordo spesso). (3) La crescita «prende entrambe le
+  pill e glitcha»: il motore faceva crescere il nodo intero del widget, con le pill dentro una
+  card da pill. Ora `Widget::notice_part` dice quale figlio del nodo cresce (`claude`: la pill
+  dell'account, `account-N`): `App::growing_part`, `pill_tree` prende quel figlio e il suo
+  posto (`Layout::place` del nodo), e nella barra si nasconde solo lui; le altre restano dove
+  sono. Solo per il notice. La card, più larga della pill, copre un pezzo di quella accanto,
+  come ogni peek. Provato coi dati finti sulla barra di prova col tema della barra vera (Mocha
+  col vetro), a fotogrammi: bordo intero che respira, solo la pill verde che cresce e torna.
+- La cometa sulla barra vera non girava ancora a velocità costante (l'utente, lo stesso giorno):
+  l'animazione dello spinner era aggiunta dentro la transazione del render, che le impone il suo
+  ease anche se l'animazione dice lineare (già imparato con `Style::trace`): ogni giro partiva e
+  finiva piano. Era così dalla prima versione di `Kind::Spinner`. Ora è aggiunta in una
+  transazione sua, lineare. Misurato su un video dello schermo (`screencapture -v -V 4 -D 2`:
+  non registra un rettangolo piccolo con `-R` e non sovrascrive un file che c'è; fotogrammi con
+  AVAssetImageGenerator, angolo dell'arco attorno al centro): prima il giro in ~0,25 s e poi
+  fermo ~0,5 s, a ogni giro; dopo 0,80 s a giro, in media a 12° da un giro costante (il rumore
+  della misura a 1x). Le catture singole non bastano: il loro ritardo è incerto quanto un
+  giro. `Kind::Bars` e `Kind::Pulse` sono aggiunte ancora dentro la transazione (non guardate).
 - `system` cede prima di `claude` (l'ha chiesto l'utente: `claude` conta di più): `slim_first`
   di default `audio`, `system`, `claude`, e la forma slim di `system` è quella compatta (solo la
   memoria). L'ordine di `fit` dice cosa conta meno, non cosa deve cedere: quando un passo serve

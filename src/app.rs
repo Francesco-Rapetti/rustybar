@@ -1028,10 +1028,15 @@ impl App {
         // A pill grown under the mouse is in its own window: here it keeps its place, unseen
         self.bars[b].peek_pill = None;
         if let Some(peek) = self.peek.as_ref().filter(|p| p.hides_pill && p.display == d.id) {
+            // Of several pills, only the one that grew
+            let part = self.growing_part(&peek.widget, d.id, peek.stage);
             for node in groups.iter_mut().flatten().chain(center.iter_mut()).chain(island_node.iter_mut().map(|(_, n)| n)) {
                 if node.key.as_deref() == Some(peek.widget.as_str()) {
                     self.bars[b].peek_pill = Some(node.clone());
-                    node.style.opacity = 0.0;
+                    match part.as_deref().and_then(|key| node.children.iter_mut().find(|c| c.key.as_deref() == Some(key))) {
+                        Some(pill) => pill.style.opacity = 0.0,
+                        None => node.style.opacity = 0.0,
+                    }
                 }
             }
         }
@@ -2253,6 +2258,19 @@ impl App {
         Some((tree, frame, CGRect::new(CGPoint::new(0.0, 0.0), frame.size), CGRect::ZERO))
     }
 
+    /// The key of the pill of `widget` that grows at `stage` on `display`, when it's drawn there
+    /// as several and says which (see `Widget::notice_part`).
+    fn growing_part(&self, widget: &str, display: u32, stage: Stage) -> Option<String> {
+        if stage != Stage::Notice {
+            return None;
+        }
+        let bar = self.bars.iter().find(|b| b.display.id == display)?;
+        let form = bar.forms.get(widget).copied().filter(|f| *f != Form::Hidden)?;
+        let slot = self.slots.iter().find(|s| s.name == widget && s.failed.is_none())?;
+        let rx = Rx::new(&slot.name, &self.theme, &bar.display, form, false);
+        catch_unwind(AssertUnwindSafe(|| slot.widget.notice_part(&rx))).ok().flatten()
+    }
+
     /// The pill as the bar has it, the island, or none if it isn't in the bar.
     fn drawn(bar: &Bar, widget: &str) -> Option<Node> {
         bar.peek_pill
@@ -2279,6 +2297,15 @@ impl App {
         }
         let d = &bar.display;
         let t = &self.theme;
+        // One pill of several: that one alone, where it is in the widget's node
+        let (mut pill, mut item) = (pill, item);
+        if let Some(key) = self.growing_part(widget, display, stage)
+            && let Some(n) = pill.children.iter().position(|c| c.key.as_deref() == Some(key.as_str()))
+            && let Some(at) = (Layout { scale: d.scale }).place(&pill, 0.0, 0.0, item.size.width, item.size.height).children.get(n)
+        {
+            item = CGRect::new(CGPoint::new(item.origin.x + at.x, item.origin.y + at.y), CGSize::new(at.w, at.h));
+            pill = pill.children.swap_remove(n);
+        }
         let rx = Rx::new(&slot.name, t, d, form, false);
         // Under the mouse its peek; by itself, for a moment, its notice. Its popup is a window
         // of its own

@@ -33,6 +33,7 @@ pub mod meet;
 pub mod network;
 pub mod notifications;
 pub mod now_playing;
+pub mod sessions;
 pub mod system;
 pub mod nc;
 pub mod tg;
@@ -386,6 +387,12 @@ pub trait Widget: Any {
     /// calls `Cx::notice`: something new (the next track, a message). `rx.island` says whether
     /// it's an island there, on the notch's black, or a pill.
     fn notice(&self, _rx: &Rx) -> Option<Node> {
+        None
+    }
+
+    /// For a widget drawn as several pills: the key of the one its notice grows from, among the
+    /// children of its node in the bar. None, and all of it grows as one.
+    fn notice_part(&self, _rx: &Rx) -> Option<String> {
         None
     }
 

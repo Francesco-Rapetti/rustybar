@@ -4,6 +4,11 @@
     {"dir": "~/.claude-personal", "color": "#a6e3a1"}
   ],
   "latest": 0,
+  "sessions": [
+    [{"pid": 1001, "name": "Fix the cart total", "folder": "shop"}, {"pid": 1002, "name": "Write the release notes", "folder": "shop"}],
+    [{"pid": 1003, "name": "Review the login flow", "folder": "api", "waiting": "input needed"}, {"pid": 1004, "name": "Tidy the tests", "folder": "api"}],
+    []
+  ],
   "data": [
     {"logged_in": true, "name": "Alex Doe", "email": "alex@example.com", "org": "alex@example.com's Organization", "plan": "max", "at": 2,
      "session": {"percent": 42, "reset": 177}, "week": {"percent": 31, "reset": 4630}},

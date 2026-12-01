@@ -1018,6 +1018,14 @@ fn claude(f: &mut Form, spot: &Spot) {
     f.choice_at(t("Cosa disegna", "What it draws"), None, &spot.k("bars"), bars, "both");
     f.toggle_at(t("Numeri nella pillola", "Numbers in the pill"), Some(t("Senza, restano la scintilla e l'ora del reset; i numeri sono nel popup", "Without them the spark and the reset time stay; the numbers are in the popup")), &spot.k("numbers"), true);
 
+    f.toggle_at(
+        t("Sessioni sulla pillola", "Sessions on the pill"),
+        Some(t("Un anello che gira con quante sessioni di Claude Code lavorano, una mano gialla con quante aspettano te", "A turning ring with how many Claude Code sessions are working, a yellow hand with how many wait for you")),
+        &spot.k("sessions"),
+        true,
+    );
+    f.toggle_at(t("Avvisa quando una aspetta", "Tell when one waits"), Some(t("La pillola cresce per un momento col nome della sessione che aspetta una risposta", "The pill grows for a moment with the name of the session that waits for an answer")), &spot.k("session_notice"), true);
+
     f.group(Some(t("Altri account", "More accounts")));
     let accounts = spot.k("accounts");
     let list = store::get(&accounts).and_then(|v| v.as_array().cloned()).unwrap_or_default();
