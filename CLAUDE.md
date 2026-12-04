@@ -576,6 +576,28 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   provato dall'utente il 4/12/2026 («Sì, funziona»), col permesso Automazione per Claude dato.
   Da provare: una sessione del terminale; lo screenshot del README (righe del popup alte 24
   invece di 22).
+- La decisione conta solo finché il turno non è visto, come il pallino giallo dell'app (l'utente
+  il 4/12/2026: «le due sessioni che mi dice che sono in attesa di risposta in realtà non sono in
+  attesa di risposta», «il pallino non è giallo come nel caso di una sessione con una decisione da
+  prendere»: una aspettava una sessione annidata al lavoro, l'altra un passo dell'utente più
+  avanti). Il riassunto dice `blocked` per qualsiasi attesa dell'utente, e resta. Dal codice
+  dell'app (`ion-dist.asar`, la barra laterale): una sessione aspetta se ha un permesso o una
+  domanda aperti, oppure se il riassunto dice `blocked` o `need_input`, il worker non lavora e la
+  sessione è fra le non lette. Le non lette sono `epitaxy-unread-v1` nel localStorage di claude.ai
+  della copia dell'app (`<dati dell'app>/Local Storage/leveldb`, `{"state":{"unreadIds":[…]}}`).
+  Un turno finito ci va solo se la sessione non è a schermo, ed esce quando l'utente la apre (o la
+  segna come letta). `lastFocusedAt` del record non basta: si aggiorna solo quando la sessione
+  diventa visibile. Il menu del Dock dell'app conta invece solo i permessi aperti. `src/leveldb.rs`
+  legge il valore più nuovo di una chiave fra le tabelle `.ldb` (blocchi Snappy, decompressi a mano)
+  e il `.log`: vince il numero di sequenza più alto, senza MANIFEST; un file sparito durante la
+  lettura dà `Err` (si tiene il valore di prima). `sessions.rs` lo legge e lo segue (la cartella e
+  i `.log`) solo quando una sessione `idle` ha il riassunto che chiede: l'app ci scrive circa ogni
+  30 s mentre si lavora. Provato: test (Snappy, tabelle con e senza Snappy, log su più blocchi,
+  cancellazione, scrittura a metà; UTF-16 e Latin-1; decisione non vista → vista → al lavoro),
+  coi dati veri in sola lettura (elenco vuoto in tutte e due le copie, come i pallini) e sulla
+  barra vera dal 4/12/2026, 14:07 (HEAD `6409601` più solo questo lavoro): niente manina per le
+  due, 27 MB di footprint, 0,4% CPU in un minuto, 0 processi. Da provare dal vero: un turno che
+  finisce chiedendo mentre la sessione non è a schermo (manina, poi via quando la si apre).
 - `Kind::Spinner` a cometa (l'utente l'1/12/2026: «non mi piace l'animazione degli spinner»,
   di tutta la barra: `claude`, `deck`; scelta fra cinque mockup). Prima tre quarti di anello a
   giro costante. Provati i raggi di macOS (otto, accesi in giro): a 12 pt su uno schermo 1x

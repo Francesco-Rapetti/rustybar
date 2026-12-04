@@ -34,13 +34,14 @@
 //!   (on the single pill, of all of them). After the numbers a ring that turns while a session
 //!   works, in the account's color, with how many do; and a yellow hand with how many wait for
 //!   the user (a question, a permission, or, in the Claude app, a turn that ended asking to
-//!   choose), while a yellow line along the pill's edge fades and comes back. When one starts to
+//!   choose, until the user sees it), while a yellow line along the pill's edge fades and comes back. When one starts to
 //!   wait the pill grows by itself for a moment (`session_notice`) with its name, what it waits
 //!   for and the spark of its account (the pill of that account alone, when each has its own).
 //!   In the popup, under each account, its sessions at work: name, folder, and whether it works
 //!   or waits; a click brings one to the front, in the copy of the Claude app that runs it,
 //!   opened on it (or in its terminal). From the file each session keeps in its config dir, and
-//!   the Claude app's record of it (see `sessions`): on events, nothing read on a timer.
+//!   the Claude app's record of it and its list of the turns not seen (see `sessions`): on
+//!   events, nothing read on a timer.
 //! - Data: Claude Code itself, the only way to these numbers: `claude auth status --json` and
 //!   `claude -p` answering the `get_usage` control request (the data of `/usage`) without sending
 //!   a message, so without using the plan; Claude Code renews an expired login by itself and asks

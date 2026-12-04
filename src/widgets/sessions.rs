@@ -4,9 +4,11 @@
 //! time one is written, comes or goes (kqueue), and when the process of one at work ends without
 //! a word (a crash leaves its file saying `busy`): no polling, no processes.
 //!
-//! A session of the Claude app whose turn ended asking the user to choose (the app's "Needs
-//! input") says `idle` in its file: the app writes that in its own record of the session, in its
-//! data folder, which is read (and followed, the same way) while the session is idle.
+//! A session of the Claude app whose turn ended asking the user to choose says `idle` in its
+//! file: the app writes that in its own record of the session, in its data folder, which is read
+//! (and followed, the same way) while the session is idle. As for the app's yellow dot, it waits
+//! only until the user sees that turn: while it's in the app's list of the turns not seen yet,
+//! in its localStorage (read, and followed, only while a turn asks).
 
 use objc2::rc::Retained;
 use objc2::{ClassType, msg_send};
@@ -35,7 +37,8 @@ pub struct Session {
     pub host: String,
 }
 
-/// What `Session::waiting` says of a session whose turn ended asking the user to choose.
+/// What `Session::waiting` says of a session whose turn ended asking the user to choose, a turn
+/// they haven't seen yet.
 pub const DECISION: &str = "decision";
 
 /// What a session's file says, as far as it matters here.
@@ -104,12 +107,49 @@ struct Summary {
     status_category: String,
 }
 
-/// Whether a record's text says the session's last turn ended asking the user to choose: for
-/// that turn, not one before (its summary comes a few seconds after the turn). `Err` for a text
-/// that isn't a record's.
+/// Whether a record's text says the session's last turn ended asking something of the user
+/// (`blocked` or `need_input`, as the app takes them): for that turn, not one before (its summary
+/// comes a few seconds after the turn). `Err` for a text that isn't a record's.
 fn blocked(text: &str) -> Result<bool, ()> {
     let r: Record = serde_json::from_str(text).map_err(|_| ())?;
-    Ok(!r.archived && r.summary.is_some_and(|s| s.status_category == "blocked") && r.summary_for.is_some() && r.summary_for == r.last)
+    let asks = r.summary.is_some_and(|s| matches!(s.status_category.as_str(), "blocked" | "need_input"));
+    Ok(!r.archived && asks && r.summary_for.is_some() && r.summary_for == r.last)
+}
+
+/// Where a copy of the Claude app keeps the localStorage of its pages, in its data folder.
+const STORAGE: &str = "Local Storage/leveldb";
+
+/// The app's list of the sessions with a turn the user hasn't seen yet: a key of the
+/// localStorage of claude.ai (its pages are), `{"state":{"unreadIds":[…]}}`. A turn that ends
+/// while its session is on screen isn't on it, and it goes when the user opens the session.
+const UNREAD: &[u8] = b"_https://claude.ai\x00\x01epitaxy-unread-v1";
+
+#[derive(Deserialize)]
+struct Stored {
+    state: Unread,
+}
+
+#[derive(Deserialize)]
+struct Unread {
+    #[serde(default, rename = "unreadIds")]
+    ids: Vec<String>,
+}
+
+/// The sessions with a turn the user hasn't seen yet, in the copy of the Claude app with data
+/// folder `data`. `Err` if its localStorage can't be read now.
+fn unread(data: &Path) -> Result<Vec<String>, ()> {
+    let Some(value) = crate::leveldb::get(&data.join(STORAGE), UNREAD)? else { return Ok(Vec::new()) };
+    Ok(serde_json::from_str::<Stored>(&storage_text(&value)).map(|s| s.state.ids).unwrap_or_default())
+}
+
+/// A value of Chromium's localStorage as text: after a byte that says how, in UTF-16 (0) or in
+/// Latin-1 (1).
+fn storage_text(value: &[u8]) -> String {
+    match value.split_first() {
+        Some((0, rest)) => String::from_utf16_lossy(&rest.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect::<Vec<_>>()),
+        Some((1, rest)) => rest.iter().map(|&b| char::from(b)).collect(),
+        _ => String::new(),
+    }
 }
 
 /// The path of process `pid`'s program.
@@ -238,6 +278,9 @@ fn watch_with(dirs: Vec<PathBuf>, record: impl Fn(i32, &str) -> Option<PathBuf> 
         // What each file and record said last, for one caught halfway through a write
         let mut known: HashMap<PathBuf, Option<Found>> = HashMap::new();
         let mut known_records: HashMap<PathBuf, bool> = HashMap::new();
+        // The turns not seen yet in each copy of the app (its data folder), for its localStorage
+        // caught in the middle of a compaction
+        let mut known_unread: HashMap<PathBuf, Vec<String>> = HashMap::new();
         // Where each session's record is, found once
         let mut records: HashMap<String, PathBuf> = HashMap::new();
         let mut told: Option<Vec<Vec<Session>>> = None;
@@ -247,6 +290,7 @@ fn watch_with(dirs: Vec<PathBuf>, record: impl Fn(i32, &str) -> Option<PathBuf> 
             let mut open = Vec::new();
             let mut seen = HashMap::new();
             let mut seen_records = HashMap::new();
+            let mut seen_unread: HashMap<PathBuf, Vec<String>> = HashMap::new();
             let mut watch_file = |path: &Path| open.extend(event_only(path).filter(|fd| add(fd.as_raw_fd() as usize, libc::EVFILT_VNODE, libc::NOTE_WRITE | libc::NOTE_EXTEND | GONE)));
             let lists: Vec<Vec<Session>> = dirs
                 .iter()
@@ -272,8 +316,21 @@ fn watch_with(dirs: Vec<PathBuf>, record: impl Fn(i32, &str) -> Option<PathBuf> 
                                 Ok(asks) => asks,
                                 Err(()) => known_records.get(&rec).copied().unwrap_or(false),
                             };
-                            seen_records.insert(rec, asks);
-                            if !asks {
+                            seen_records.insert(rec.clone(), asks);
+                            // And only until the user sees that turn: the app's list of the turns
+                            // not seen yet, followed while one asks (its log grows with each
+                            // write, the folder changes with a compaction)
+                            let Some(data) = rec.ancestors().nth(4).map(Path::to_path_buf).filter(|_| asks) else { continue };
+                            if !seen_unread.contains_key(&data) {
+                                let db = data.join(STORAGE);
+                                watch_file(&db);
+                                for log in std::fs::read_dir(&db).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "log")) {
+                                    watch_file(&log);
+                                }
+                                let ids = unread(&data).or_else(|()| known_unread.get(&data).cloned().ok_or(())).unwrap_or_default();
+                                seen_unread.insert(data.clone(), ids);
+                            }
+                            if !seen_unread[&data].contains(&session.host) {
                                 continue;
                             }
                             session.waiting = Some(DECISION.to_string());
@@ -287,6 +344,7 @@ fn watch_with(dirs: Vec<PathBuf>, record: impl Fn(i32, &str) -> Option<PathBuf> 
                 .collect();
             known = seen;
             known_records = seen_records;
+            known_unread = seen_unread;
             if told.as_ref() != Some(&lists) {
                 told = Some(lists.clone());
                 changed(lists);
@@ -333,6 +391,7 @@ mod tests {
         // A summary of the turn before, while the one of the last is on its way
         assert_eq!(blocked(&asks.replace(r#""lastAssistantUuid":"m2""#, r#""lastAssistantUuid":"m3""#)), Ok(false));
         assert_eq!(blocked(&asks.replace("blocked", "completed")), Ok(false));
+        assert_eq!(blocked(&asks.replace("blocked", "need_input")), Ok(true));
         assert_eq!(blocked(&asks.replace(r#""isArchived":false"#, r#""isArchived":true"#)), Ok(false));
         assert_eq!(blocked(r#"{"postTurnSummary":{},"postTurnSummaryFor":null}"#), Ok(false));
         assert_eq!(blocked(r#"{"postTurnSumm"#), Err(()));
@@ -347,6 +406,30 @@ mod tests {
         assert_eq!(record_of(&program, "local_2"), None);
         assert_eq!(record_of(&program, "../local_1"), None);
         assert_eq!(record_of("/usr/local/bin/claude", "local_1"), None);
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// A value of the localStorage as Chromium writes it: in Latin-1, or in UTF-16.
+    fn stored(text: &str, utf16: bool) -> Vec<u8> {
+        if utf16 { std::iter::once(0).chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect() } else { std::iter::once(1).chain(text.bytes()).collect() }
+    }
+
+    #[test]
+    fn reads_the_turns_not_seen() {
+        let data = std::env::temp_dir().join(format!("rustybar-unread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(data.join(STORAGE)).unwrap();
+        // Nothing written yet
+        assert_eq!(unread(&data), Ok(vec![]));
+        let list = r#"{"state":{"unreadIds":["local_1","local_2"],"explicitUnreadIds":[],"stoppedRuns":[]},"version":0}"#;
+        for utf16 in [false, true] {
+            std::fs::write(data.join(STORAGE).join("000003.log"), crate::leveldb::tests::log(7, &[(UNREAD, Some(&stored(list, utf16)))])).unwrap();
+            assert_eq!(unread(&data), Ok(vec!["local_1".to_string(), "local_2".to_string()]));
+        }
+        // Another site's key of the same name isn't the app's
+        std::fs::write(data.join(STORAGE).join("000003.log"), crate::leveldb::tests::log(7, &[(b"_https://example.com\x00\x01epitaxy-unread-v1", Some(&stored(list, false)))])).unwrap();
+        assert_eq!(unread(&data), Ok(vec![]));
+        assert_eq!(unread(&data.join("gone")), Err(()));
         let _ = std::fs::remove_dir_all(&data);
     }
 
@@ -379,9 +462,18 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rustybar-decisions-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("sessions")).unwrap();
-        let rec = dir.join("local_1.json");
+        // The app's data folder: the record under the account and the organization, the
+        // localStorage
+        let data = dir.join("data");
+        std::fs::create_dir_all(data.join("claude-code-sessions/account/org")).unwrap();
+        std::fs::create_dir_all(data.join(STORAGE)).unwrap();
+        let rec = data.join("claude-code-sessions/account/org/local_1.json");
         let summary = |category: &str, of: &str| format!(r#"{{"postTurnSummary":{{"status_category":"{category}"}},"postTurnSummaryFor":"{of}","lastAssistantUuid":"m2"}}"#);
         std::fs::write(&rec, summary("completed", "m1")).unwrap();
+        let not_seen = |seq: u64, ids: &str, utf16: bool| {
+            let list = format!(r#"{{"state":{{"unreadIds":[{ids}],"explicitUnreadIds":[],"stoppedRuns":[]}},"version":0}}"#);
+            std::fs::write(data.join(STORAGE).join("000003.log"), crate::leveldb::tests::log(seq, &[(UNREAD, Some(&stored(&list, utf16)))])).unwrap();
+        };
         let (tx, rx) = std::sync::mpsc::channel();
         let found = rec.clone();
         let watch = watch_with(vec![dir.join("sessions")], move |_, host| (host == "local_1").then(|| found.clone()), move |lists| drop(tx.send(lists))).unwrap();
@@ -391,14 +483,20 @@ mod tests {
         let me = std::process::id();
         std::fs::write(dir.join(format!("sessions/{me}.json")), format!(r#"{{"pid":{me},"cwd":"/tmp/shop","status":"idle","hostSessionId":"local_1"}}"#)).unwrap();
         // The app's summary of this turn: it asks to choose. Written by renaming a new one over
-        // it, as the app may do
-        let new = dir.join("local_1.json.tmp");
+        // it, as the app may do. The user saw it end: it doesn't wait
+        let new = rec.with_extension("json.tmp");
         std::fs::write(&new, summary("blocked", "m2")).unwrap();
         std::fs::rename(&new, &rec).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(600)).is_err());
+        // Not seen yet, as the app writes it in its localStorage
+        not_seen(5, r#""local_9","local_1""#, false);
         let lists = next();
         assert_eq!(lists[0].len(), 1);
         assert_eq!(lists[0][0].waiting.as_deref(), Some(DECISION));
         assert_eq!(lists[0][0].host, "local_1");
+        // Opened in the app: seen
+        not_seen(6, r#""local_9""#, true);
+        assert_eq!(next(), vec![vec![]]);
         // Answered: at work again
         std::fs::write(dir.join(format!("sessions/{me}.json")), format!(r#"{{"pid":{me},"cwd":"/tmp/shop","status":"busy","hostSessionId":"local_1"}}"#)).unwrap();
         assert_eq!(next()[0][0].waiting, None);

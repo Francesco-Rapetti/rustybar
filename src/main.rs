@@ -15,6 +15,7 @@ mod input;
 mod iokit;
 mod ipc;
 mod keymap;
+mod leveldb;
 mod lua;
 mod mock;
 mod net;
