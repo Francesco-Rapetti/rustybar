@@ -3,7 +3,15 @@
 //! `waiting` for the user, and then `waitingFor`), its name and its folder. Read in-process each
 //! time one is written, comes or goes (kqueue), and when the process of one at work ends without
 //! a word (a crash leaves its file saying `busy`): no polling, no processes.
+//!
+//! A session of the Claude app whose turn ended asking the user to choose (the app's "Needs
+//! input") says `idle` in its file: the app writes that in its own record of the session, in its
+//! data folder, which is read (and followed, the same way) while the session is idle.
 
+use objc2::rc::Retained;
+use objc2::{ClassType, msg_send};
+use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventSendOptions, NSString};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::ffi::CString;
@@ -20,9 +28,15 @@ pub struct Session {
     pub name: String,
     /// The folder it works in, its last part.
     pub folder: String,
-    /// What it waits for from the user (`input needed`, `dialog open`…); None while it works.
+    /// What it waits for from the user (`input needed`, `permission prompt`…, or `DECISION`);
+    /// None while it works.
     pub waiting: Option<String>,
+    /// Its id in the Claude app (`local_…`), for a session of the app: what opens it there.
+    pub host: String,
 }
+
+/// What `Session::waiting` says of a session whose turn ended asking the user to choose.
+pub const DECISION: &str = "decision";
 
 /// What a session's file says, as far as it matters here.
 #[derive(Deserialize)]
@@ -39,15 +53,27 @@ struct File {
     /// Kept warm by the desktop app for the next chat: nobody's session yet.
     #[serde(default)]
     spare: bool,
+    #[serde(default, rename = "hostSessionId")]
+    host: String,
 }
 
-/// The session of a file's text, if it's at work or waiting. `Err` for a text that isn't a
-/// session's (read halfway through a write).
-pub fn parse(text: &str) -> Result<Option<Session>, ()> {
+/// A session's file: the session, at work or waiting, or `idle` (its turn ended: it waits for
+/// the user only if the Claude app says so).
+#[derive(Clone, Debug, PartialEq)]
+struct Found {
+    session: Session,
+    idle: bool,
+}
+
+/// What a file's text says: a session, unless it's a spare or neither at work, waiting nor idle
+/// in the Claude app. `Err` for a text that isn't a session's (read halfway through a write).
+fn parse(text: &str) -> Result<Option<Found>, ()> {
     let f: File = serde_json::from_str(text).map_err(|_| ())?;
-    let waiting = match f.status.as_str() {
-        "busy" => None,
-        "waiting" => Some(f.waiting_for.unwrap_or_default()),
+    let (waiting, idle) = match f.status.as_str() {
+        "busy" => (None, false),
+        "waiting" => (Some(f.waiting_for.unwrap_or_default()), false),
+        // Only the app's can wait for a decision
+        "idle" if !f.host.is_empty() => (None, true),
         _ => return Ok(None),
     };
     if f.spare {
@@ -55,7 +81,105 @@ pub fn parse(text: &str) -> Result<Option<Session>, ()> {
     }
     let folder = Path::new(&f.cwd).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let name = if f.name.trim().is_empty() { folder.clone() } else { f.name };
-    Ok(Some(Session { pid: f.pid, name, folder, waiting }))
+    Ok(Some(Found { session: Session { pid: f.pid, name, folder, waiting, host: f.host }, idle }))
+}
+
+/// What the Claude app keeps of one of its sessions, as far as it matters here: what it made of
+/// the last turn (`postTurnSummary`), and of which message (`postTurnSummaryFor`).
+#[derive(Deserialize)]
+struct Record {
+    #[serde(default, rename = "isArchived")]
+    archived: bool,
+    #[serde(default, rename = "postTurnSummary")]
+    summary: Option<Summary>,
+    #[serde(default, rename = "postTurnSummaryFor")]
+    summary_for: Option<String>,
+    #[serde(default, rename = "lastAssistantUuid")]
+    last: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Summary {
+    #[serde(default)]
+    status_category: String,
+}
+
+/// Whether a record's text says the session's last turn ended asking the user to choose: for
+/// that turn, not one before (its summary comes a few seconds after the turn). `Err` for a text
+/// that isn't a record's.
+fn blocked(text: &str) -> Result<bool, ()> {
+    let r: Record = serde_json::from_str(text).map_err(|_| ())?;
+    Ok(!r.archived && r.summary.is_some_and(|s| s.status_category == "blocked") && r.summary_for.is_some() && r.summary_for == r.last)
+}
+
+/// The path of process `pid`'s program.
+fn program(pid: i32) -> Option<String> {
+    let mut buf = vec![0u8; 4 * libc::PATH_MAX as usize];
+    let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    (n > 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
+}
+
+/// The record of session `host`, run by process `pid`: in the data folder of the Claude app
+/// that runs it, the one it keeps that Claude Code in
+/// (`…/Application Support/Claude-Work/claude-code/2.1.0/…/claude`), one folder down for the
+/// account and one for the organization.
+fn record(pid: i32, host: &str) -> Option<PathBuf> {
+    record_of(&program(pid)?, host)
+}
+
+/// The record of session `host`, run by `program` (see `record`).
+fn record_of(program: &str, host: &str) -> Option<PathBuf> {
+    if !host.starts_with("local_") || host.contains('/') {
+        return None;
+    }
+    let data = Path::new(&program[..program.find("/claude-code/")?]).join("claude-code-sessions");
+    let name = format!("{host}.json");
+    std::fs::read_dir(data).ok()?.flatten().flat_map(|account| std::fs::read_dir(account.path()).into_iter().flatten().flatten()).map(|org| org.path().join(&name)).find(|p| p.is_file())
+}
+
+/// The Claude app.
+const CLAUDE_APP: &str = "com.anthropic.claudefordesktop";
+
+/// Brings session `host`, run by process `pid`, to the front: the copy of the Claude app that
+/// runs it (one for each account, with its own data folder), opened on it with the link the app
+/// gives its sessions, sent to that copy (the system would hand a link to any of them); a session
+/// of a terminal, the terminal. On the main thread.
+pub fn open(pid: i32, host: &str) {
+    let Some((app, bundle)) = super::call::app_of(pid) else { return };
+    if let Some(running) = NSRunningApplication::runningApplicationWithProcessIdentifier(app) {
+        running.activateWithOptions(NSApplicationActivationOptions::empty());
+    }
+    if bundle == CLAUDE_APP && host.starts_with("local_") {
+        let link = format!("claude://claude.ai/epitaxy/{host}");
+        crate::runtime::spawn("claude-open", move || {
+            if let Err(e) = get_url(app, &link) {
+                crate::log(&format!("claude: opening {link}: {e}"));
+            }
+        });
+    }
+}
+
+/// Sends the app of process `pid` the Apple event of a link (`GURL`, as `open location` does)
+/// and waits for its answer: the first time, macOS asks whether RustyBar may control the app.
+fn get_url(pid: i32, link: &str) -> Result<(), String> {
+    let code = |b: &[u8; 4]| u32::from_be_bytes(*b);
+    let target = NSAppleEventDescriptor::descriptorWithProcessIdentifier(pid);
+    // The constructor is behind CoreServices in objc2-foundation: call it directly
+    let event: Retained<NSAppleEventDescriptor> = unsafe {
+        msg_send![
+            NSAppleEventDescriptor::class(),
+            appleEventWithEventClass: code(b"GURL"),
+            eventID: code(b"GURL"),
+            targetDescriptor: &*target,
+            returnID: -1i16, // kAutoGenerateReturnID
+            transactionID: 0i32 // kAnyTransactionID
+        ]
+    };
+    let url = NSAppleEventDescriptor::descriptorWithString(&NSString::from_str(link));
+    unsafe {
+        let _: () = msg_send![&*event, setParamDescriptor: &*url, forKeyword: code(b"----")];
+    }
+    event.sendEventWithOptions_timeout_error(NSAppleEventSendOptions::WaitForReply | NSAppleEventSendOptions::NeverInteract, 120.0).map(|_| ()).map_err(|e| e.localizedDescription().to_string())
 }
 
 /// Whether process `pid` is there.
@@ -80,6 +204,11 @@ pub struct Watch {
 /// Calls `changed` (on a thread of its own) with the sessions at work in each of `dirs` (the
 /// `sessions` folders), now and each time they change, until the watch is dropped.
 pub fn watch(dirs: Vec<PathBuf>, changed: impl Fn(Vec<Vec<Session>>) + Send + 'static) -> Option<Watch> {
+    watch_with(dirs, record, changed)
+}
+
+/// `watch`, with `record` finding the record of a session (its pid and id in the app).
+fn watch_with(dirs: Vec<PathBuf>, record: impl Fn(i32, &str) -> Option<PathBuf> + Send + 'static, changed: impl Fn(Vec<Vec<Session>>) + Send + 'static) -> Option<Watch> {
     let mut ends = [0; 2];
     if unsafe { libc::pipe(ends.as_mut_ptr()) } != 0 {
         return None;
@@ -106,37 +235,58 @@ pub fn watch(dirs: Vec<PathBuf>, changed: impl Fn(Vec<Vec<Session>>) + Send + 's
         }
         // A folder that isn't there (an account never used) is one without sessions
         let _folders: Vec<OwnedFd> = dirs.iter().filter_map(|d| event_only(d).filter(|fd| add(fd.as_raw_fd() as usize, libc::EVFILT_VNODE, libc::NOTE_WRITE))).collect();
-        // What each file said last, for one caught halfway through a write
-        let mut known: HashMap<PathBuf, Option<Session>> = HashMap::new();
+        // What each file and record said last, for one caught halfway through a write
+        let mut known: HashMap<PathBuf, Option<Found>> = HashMap::new();
+        let mut known_records: HashMap<PathBuf, bool> = HashMap::new();
+        // Where each session's record is, found once
+        let mut records: HashMap<String, PathBuf> = HashMap::new();
         let mut told: Option<Vec<Vec<Session>>> = None;
         loop {
             // The files as they are now, watched again each time: one written by renaming a new
             // one over it isn't the file that was open
             let mut open = Vec::new();
             let mut seen = HashMap::new();
+            let mut seen_records = HashMap::new();
+            let mut watch_file = |path: &Path| open.extend(event_only(path).filter(|fd| add(fd.as_raw_fd() as usize, libc::EVFILT_VNODE, libc::NOTE_WRITE | libc::NOTE_EXTEND | GONE)));
             let lists: Vec<Vec<Session>> = dirs
                 .iter()
                 .map(|dir| {
                     let mut list = Vec::new();
                     for path in files(dir) {
-                        open.extend(event_only(&path).filter(|fd| add(fd.as_raw_fd() as usize, libc::EVFILT_VNODE, libc::NOTE_WRITE | libc::NOTE_EXTEND | GONE)));
-                        let session = match std::fs::read_to_string(&path).map_err(|_| ()).and_then(|text| parse(&text)) {
-                            Ok(session) => session,
+                        watch_file(&path);
+                        let found = match std::fs::read_to_string(&path).map_err(|_| ()).and_then(|text| parse(&text)) {
+                            Ok(found) => found,
                             Err(()) => known.get(&path).cloned().flatten(),
                         };
                         // A session that ended without a word left its file as it was
-                        let session = session.filter(|s| alive(s.pid));
-                        if let Some(s) = &session {
-                            // Its end is news too
-                            add(s.pid as usize, libc::EVFILT_PROC, libc::NOTE_EXIT);
-                            list.push(s.clone());
+                        let found = found.filter(|f| alive(f.session.pid));
+                        seen.insert(path, found.clone());
+                        let Some(Found { mut session, idle }) = found else { continue };
+                        if idle {
+                            // Its record, followed while it's idle: the app's summary of the turn
+                            // comes a few seconds after the file says so
+                            let Some(rec) = records.get(&session.host).filter(|p| p.is_file()).cloned().or_else(|| record(session.pid, &session.host)) else { continue };
+                            records.insert(session.host.clone(), rec.clone());
+                            watch_file(&rec);
+                            let asks = match std::fs::read_to_string(&rec).map_err(|_| ()).and_then(|text| blocked(&text)) {
+                                Ok(asks) => asks,
+                                Err(()) => known_records.get(&rec).copied().unwrap_or(false),
+                            };
+                            seen_records.insert(rec, asks);
+                            if !asks {
+                                continue;
+                            }
+                            session.waiting = Some(DECISION.to_string());
                         }
-                        seen.insert(path, session);
+                        // Its end is news too
+                        add(session.pid as usize, libc::EVFILT_PROC, libc::NOTE_EXIT);
+                        list.push(session);
                     }
                     list
                 })
                 .collect();
             known = seen;
+            known_records = seen_records;
             if told.as_ref() != Some(&lists) {
                 told = Some(lists.clone());
                 changed(lists);
@@ -163,14 +313,41 @@ mod tests {
 
     #[test]
     fn parses_a_session() {
+        let session = |f: Option<Found>| f.map(|f| f.session);
         let busy = r#"{"pid":4242,"sessionId":"x","cwd":"/Users/alex/Developer/shop","name":"Fix the cart","status":"busy","kind":"interactive"}"#;
-        assert_eq!(parse(busy), Ok(Some(Session { pid: 4242, name: "Fix the cart".into(), folder: "shop".into(), waiting: None })));
-        let waiting = r#"{"pid":7,"cwd":"/Users/alex/Developer/shop","status":"waiting","waitingFor":"input needed"}"#;
-        assert_eq!(parse(waiting), Ok(Some(Session { pid: 7, name: "shop".into(), folder: "shop".into(), waiting: Some("input needed".into()) })));
+        assert_eq!(parse(busy).map(session), Ok(Some(Session { pid: 4242, name: "Fix the cart".into(), folder: "shop".into(), ..Default::default() })));
+        let waiting = r#"{"pid":7,"cwd":"/Users/alex/Developer/shop","status":"waiting","waitingFor":"input needed","hostSessionId":"local_1"}"#;
+        assert_eq!(parse(waiting), Ok(Some(Found { session: Session { pid: 7, name: "shop".into(), folder: "shop".into(), waiting: Some("input needed".into()), host: "local_1".into() }, idle: false })));
+        // Idle: of the app, it may wait for a decision; of a terminal, it doesn't
+        assert_eq!(parse(r#"{"pid":7,"cwd":"/tmp","status":"idle","hostSessionId":"local_1"}"#).map(|f| f.map(|f| f.idle)), Ok(Some(true)));
         assert_eq!(parse(r#"{"pid":7,"cwd":"/tmp","status":"idle"}"#), Ok(None));
         assert_eq!(parse(r#"{"pid":7,"cwd":"/tmp"}"#), Ok(None));
         assert_eq!(parse(r#"{"pid":7,"cwd":"/tmp","status":"busy","spare":true}"#), Ok(None));
         assert_eq!(parse(r#"{"pid":7,"cwd":"/tm"#), Err(()));
+    }
+
+    #[test]
+    fn reads_the_record() {
+        let asks = r#"{"sessionId":"local_1","isArchived":false,"postTurnSummary":{"status_category":"blocked","needs_action":"pick one"},"postTurnSummaryFor":"m2","lastAssistantUuid":"m2"}"#;
+        assert_eq!(blocked(asks), Ok(true));
+        // A summary of the turn before, while the one of the last is on its way
+        assert_eq!(blocked(&asks.replace(r#""lastAssistantUuid":"m2""#, r#""lastAssistantUuid":"m3""#)), Ok(false));
+        assert_eq!(blocked(&asks.replace("blocked", "completed")), Ok(false));
+        assert_eq!(blocked(&asks.replace(r#""isArchived":false"#, r#""isArchived":true"#)), Ok(false));
+        assert_eq!(blocked(r#"{"postTurnSummary":{},"postTurnSummaryFor":null}"#), Ok(false));
+        assert_eq!(blocked(r#"{"postTurnSumm"#), Err(()));
+
+        // In the app's data folder, under the account and the organization
+        let data = std::env::temp_dir().join(format!("rustybar-records-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(data.join("claude-code-sessions/account/org")).unwrap();
+        std::fs::write(data.join("claude-code-sessions/account/org/local_1.json"), asks).unwrap();
+        let program = format!("{}/claude-code/2.1.0/abc/claude.app/Contents/MacOS/claude", data.display());
+        assert_eq!(record_of(&program, "local_1"), Some(data.join("claude-code-sessions/account/org/local_1.json")));
+        assert_eq!(record_of(&program, "local_2"), None);
+        assert_eq!(record_of(&program, "../local_1"), None);
+        assert_eq!(record_of("/usr/local/bin/claude", "local_1"), None);
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -193,6 +370,38 @@ mod tests {
         std::fs::write(dir.join("1.json"), r#"{"pid":2147483000,"cwd":"/tmp","status":"busy"}"#).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert_eq!(next(), vec![vec![]]);
+        drop(watch);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn follows_the_records() {
+        let dir = std::env::temp_dir().join(format!("rustybar-decisions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sessions")).unwrap();
+        let rec = dir.join("local_1.json");
+        let summary = |category: &str, of: &str| format!(r#"{{"postTurnSummary":{{"status_category":"{category}"}},"postTurnSummaryFor":"{of}","lastAssistantUuid":"m2"}}"#);
+        std::fs::write(&rec, summary("completed", "m1")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let found = rec.clone();
+        let watch = watch_with(vec![dir.join("sessions")], move |_, host| (host == "local_1").then(|| found.clone()), move |lists| drop(tx.send(lists))).unwrap();
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next(), vec![vec![]]);
+        // The turn ended: idle, and the summary is still the one of the turn before
+        let me = std::process::id();
+        std::fs::write(dir.join(format!("sessions/{me}.json")), format!(r#"{{"pid":{me},"cwd":"/tmp/shop","status":"idle","hostSessionId":"local_1"}}"#)).unwrap();
+        // The app's summary of this turn: it asks to choose. Written by renaming a new one over
+        // it, as the app may do
+        let new = dir.join("local_1.json.tmp");
+        std::fs::write(&new, summary("blocked", "m2")).unwrap();
+        std::fs::rename(&new, &rec).unwrap();
+        let lists = next();
+        assert_eq!(lists[0].len(), 1);
+        assert_eq!(lists[0][0].waiting.as_deref(), Some(DECISION));
+        assert_eq!(lists[0][0].host, "local_1");
+        // Answered: at work again
+        std::fs::write(dir.join(format!("sessions/{me}.json")), format!(r#"{{"pid":{me},"cwd":"/tmp/shop","status":"busy","hostSessionId":"local_1"}}"#)).unwrap();
+        assert_eq!(next()[0][0].waiting, None);
         drop(watch);
         let _ = std::fs::remove_dir_all(&dir);
     }

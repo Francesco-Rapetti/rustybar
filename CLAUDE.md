@@ -550,6 +550,32 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   sulla pill unica slim del MQ16AHE. Da provare: il notch, gli interruttori
   nella pagina (non aperta), una richiesta di permesso vera (quale `waitingFor` scrive), una
   sessione del terminale, lo screenshot del README da rifare.
+- Sessioni che aspettano una decisione, e il clic su una sessione (l'utente il 4/12/2026: «se ci
+  sono due sessioni di claude in attesa la manina mi mostra sempre 1»; «dal popup […] cliccare
+  sulla sessione e mi riporta nell'app giusta nella sessione che ho cliccato»). Le due che non
+  contava avevano finito il turno chiedendo una scelta: l'app desktop le mette in *Needs input*,
+  ma il loro file dice `idle` (Claude Code scrive `waiting` solo per una domanda o un permesso
+  aperti: `requires_action` → `input needed` per AskUserQuestion e i `dialog:`, `permission prompt`
+  per il resto). L'app lo scrive nel suo record della sessione,
+  `<dati dell'app>/claude-code-sessions/<account>/<org>/<hostSessionId>.json`:
+  `postTurnSummary.status_category = "blocked"`, valido se `postTurnSummaryFor` è
+  `lastAssistantUuid` (il riassunto arriva qualche secondo dopo il turno) e non `isArchived`. La
+  cartella dei dati è quella del Claude Code che l'app esegue (`proc_pidpath` del pid della
+  sessione, fino a `/claude-code/`): una copia dell'app per account (`--user-data-dir`),
+  ciascuna con la sua. `sessions.rs` legge e segue (kqueue, riaperto a ogni giro) il record solo
+  delle sessioni `idle` dell'app; `Session::waiting = DECISION` («Aspetta una tua decisione»
+  nella crescita). Clic su una riga del popup (`session:<pid>`): `call::app_of` risale dal pid
+  alla copia dell'app (sessione → `disclaimer` → Claude), la porta davanti e le manda per pid
+  l'Apple event `GURL` con `claude://claude.ai/epitaxy/<hostSessionId>` (il link che l'app dà alle
+  sue sessioni; `open` lo darebbe a una copia qualsiasi); per una sessione del terminale, il
+  terminale. Provato: test (record, `idle` → decisione con il record riscritto per rinomina →
+  al lavoro), coi dati veri in sola lettura sulla barra di prova (✋2 su un account, ✋1
+  sull'altro, popup con le tre) e sulla barra vera dal 4/12/2026, 9:36 (HEAD `88df110` più solo questo lavoro):
+  ✋3 sulla pill unica slim; il thread delle sessioni si sveglia ~ogni 5 s per ~2 ms. Il `GURL`
+  per pid provato a mano (da `osascript`) sulla copia di un account: apre la sessione. Il clic dalla barra
+  provato dall'utente il 4/12/2026 («Sì, funziona»), col permesso Automazione per Claude dato.
+  Da provare: una sessione del terminale; lo screenshot del README (righe del popup alte 24
+  invece di 22).
 - `Kind::Spinner` a cometa (l'utente l'1/12/2026: «non mi piace l'animazione degli spinner»,
   di tutta la barra: `claude`, `deck`; scelta fra cinque mockup). Prima tre quarti di anello a
   giro costante. Provati i raggi di macOS (otto, accesi in giro): a 12 pt su uno schermo 1x

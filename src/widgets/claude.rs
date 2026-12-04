@@ -33,12 +33,14 @@
 //! - Sessions (`sessions`, on by default): what Claude Code is doing, on the pill of its account
 //!   (on the single pill, of all of them). After the numbers a ring that turns while a session
 //!   works, in the account's color, with how many do; and a yellow hand with how many wait for
-//!   the user (a question, a permission), while a yellow line along the pill's edge fades and
-//!   comes back. When one starts to wait the pill grows by itself for a moment (`session_notice`)
-//!   with its name, what it waits for and the spark of its account (the pill of that account alone, when each has
-//!   its own). In the popup, under each
-//!   account, its sessions at work: name, folder, and whether it works or waits. From the file
-//!   each session keeps in its config dir (see `sessions`): on events, nothing read on a timer.
+//!   the user (a question, a permission, or, in the Claude app, a turn that ended asking to
+//!   choose), while a yellow line along the pill's edge fades and comes back. When one starts to
+//!   wait the pill grows by itself for a moment (`session_notice`) with its name, what it waits
+//!   for and the spark of its account (the pill of that account alone, when each has its own).
+//!   In the popup, under each account, its sessions at work: name, folder, and whether it works
+//!   or waits; a click brings one to the front, in the copy of the Claude app that runs it,
+//!   opened on it (or in its terminal). From the file each session keeps in its config dir, and
+//!   the Claude app's record of it (see `sessions`): on events, nothing read on a timer.
 //! - Data: Claude Code itself, the only way to these numbers: `claude auth status --json` and
 //!   `claude -p` answering the `get_usage` control request (the data of `/usage`) without sending
 //!   a message, so without using the plan; Claude Code renews an expired login by itself and asks
@@ -145,6 +147,7 @@ fn waits_for(what: &str) -> &'static str {
         "input needed" => t("Aspetta una tua risposta", "Waits for your answer"),
         "sandbox request" => t("Chiede l'accesso alla rete", "Asks for network access"),
         "goal proposal" => t("Propone un obiettivo", "Proposes a goal"),
+        sessions::DECISION => t("Aspetta una tua decisione", "Waits for your decision"),
         _ => t("Aspetta te", "Waits for you"),
     }
 }
@@ -537,7 +540,8 @@ impl Claude {
                 }
                 row.push(Node::spacer());
                 row.push(Node::text(state, small.clone(), color).key("state"));
-                Node::row(row).gap(8.0).align(Align::Center).width(WIDE).height(22.0).key(format!("session-{n}"))
+                // A click brings it to the front, in its app
+                Node::row(row).gap(8.0).align(Align::Center).width(WIDE).height(24.0).padding(0.0, 6.0, 0.0, 0.0).radius(th.row_radius).click(rx.action(&format!("session:{}", s.pid))).key(format!("session-{n}"))
             })
             .collect();
         (!rows.is_empty()).then(|| Node::column(rows).key("sessions"))
@@ -896,6 +900,15 @@ impl Widget for Claude {
     }
 
     fn action(&mut self, name: &str, _value: Option<f64>, cx: &mut Cx) {
+        if let Some(pid) = name.strip_prefix("session:").and_then(|p| p.parse::<i32>().ok()) {
+            cx.close_popup();
+            if !self.mock
+                && let Some(s) = self.sessions.iter().flatten().find(|s| s.pid == pid)
+            {
+                sessions::open(s.pid, &s.host);
+            }
+            return;
+        }
         if name == "usage" {
             cx.close_popup();
             if !self.mock {
@@ -948,7 +961,7 @@ impl Widget for Claude {
                 let mut lists = self.sessions.clone();
                 if let Some(list) = lists.get_mut(number("account")) {
                     *list = (0..working + waiting)
-                        .map(|n| Session { pid: 1000 + n as i32, name: NAMES[n % 4].into(), folder: "shop".into(), waiting: (n >= working).then(|| "input needed".to_string()) })
+                        .map(|n| Session { pid: 1000 + n as i32, name: NAMES[n % 4].into(), folder: "shop".into(), waiting: (n >= working).then(|| "input needed".to_string()), ..Default::default() })
                         .collect();
                 }
                 self.took(lists, cx);
