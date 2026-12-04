@@ -21,7 +21,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2_app_kit::{NSColor, NSColorSpace};
-use objc2_event_kit::{EKAuthorizationStatus, EKEntityType, EKEvent, EKEventStatus, EKEventStore, EKEventStoreChangedNotification, EKParticipantStatus};
+use objc2_event_kit::{EKAuthorizationStatus, EKEntityType, EKEvent, EKEventStatus, EKEventStore, EKEventStoreChangedNotification, EKParticipant, EKParticipantStatus};
 use objc2_foundation::{NSCurrentLocaleDidChangeNotification, NSDate, NSDateFormatter, NSDateFormatterStyle, NSError, NSLocale, NSNotification, NSNotificationCenter, NSObjectProtocol};
 
 use super::{Cx, Event, Handle, Rx, Widget};
@@ -51,6 +51,9 @@ struct Ev {
     end: f64,
     all_day: bool,
     meet: Option<String>,
+    /// The address of the account the event belongs to: the call opens with it, not with the
+    /// browser's first Google account.
+    account: Option<String>,
     /// Shows the event in Calendar.
     link: String,
     /// The name and the color of its calendar.
@@ -556,14 +559,14 @@ impl Widget for Events {
         let Some(e) = i.parse::<usize>().ok().and_then(|i| self.events.get(i)) else { return };
         // A row joins the call it has, the tile on top shows the event and has Join for that
         let link = match what {
-            "open" => e.meet.as_deref().unwrap_or(&e.link),
+            "open" => e.meet.as_ref().map(|m| join_link(m, e.account.as_deref())).unwrap_or_else(|| e.link.clone()),
             "meet" => match &e.meet {
-                Some(m) => m,
+                Some(m) => join_link(m, e.account.as_deref()),
                 None => return,
             },
-            _ => &e.link,
+            _ => e.link.clone(),
         };
-        runtime::open(link);
+        runtime::open(&link);
     }
 
     fn event(&mut self, event: &Event, cx: &mut Cx) {
@@ -703,6 +706,7 @@ fn mock_events(mock: &[MockEv]) -> Vec<Ev> {
             end: if m.all_day { next } else { minute + m.end as f64 * 60.0 },
             all_day: m.all_day,
             meet: m.meet.then(|| format!("https://meet.google.com/abc-defg-hi{i}")),
+            account: None,
             link: "ical://".into(),
             calendar: m.calendar.clone(),
             color: m.color.as_deref().and_then(Rgba::parse),
@@ -735,12 +739,43 @@ fn convert(e: &EKEvent) -> Ev {
             end: e.endDate().timeIntervalSince1970(),
             all_day: e.isAllDay(),
             meet: fields.iter().flatten().find_map(|f| meet_link(f)),
+            account: account(e),
             link: format!("ical://ekevent/{}?method=show&options=more", encode(&id)),
             calendar: calendar.as_ref().map(|c| c.title().to_string()).unwrap_or_default(),
             color: calendar.as_ref().and_then(|c| srgb(&c.color())),
             location: location.as_deref().and_then(place),
             guests,
         }
+    }
+}
+
+/// The address the event is in the calendar for: the user's own among the guests, or as the
+/// organizer, else the name of the calendar's account when it's an address (Google's are).
+fn account(e: &EKEvent) -> Option<String> {
+    unsafe {
+        let own = |p: &EKParticipant| p.isCurrentUser().then(|| p.URL().absoluteString()).flatten().and_then(|u| address(&u.to_string()));
+        e.attendees()
+            .and_then(|a| a.iter().find_map(|p| own(&p)))
+            .or_else(|| e.organizer().and_then(|p| own(&p)))
+            .or_else(|| e.calendar().and_then(|c| c.source()).and_then(|s| address(&s.title().to_string())))
+    }
+}
+
+/// An email address, from `mailto:ada@example.com` or as it is.
+fn address(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = if text.len() >= 7 && text[..7].eq_ignore_ascii_case("mailto:") { &text[7..] } else { text };
+    let fine = |c: char| c.is_ascii_alphanumeric() || "@.-_+".contains(c);
+    let (name, host) = text.split_once('@')?;
+    (!name.is_empty() && host.contains('.') && text.chars().all(fine)).then(|| text.to_string())
+}
+
+/// The call's address for that account: without `authuser` Google opens it with the first
+/// account the browser is signed in to, which may not be the invited one.
+fn join_link(meet: &str, account: Option<&str>) -> String {
+    match account {
+        Some(a) => format!("{meet}?authuser={}", encode(a)),
+        None => meet.to_string(),
     }
 }
 
@@ -789,6 +824,11 @@ mod tests {
         assert_eq!(minutes_to(60.0, 1.0), 1);
         assert_eq!(meet_link("Join: https://meet.google.com/abc-defg-hij?authuser=1").as_deref(), Some("https://meet.google.com/abc-defg-hij"));
         assert_eq!(meet_link("http://meet.google.com/abc"), None);
+        assert_eq!(address("mailto:ada@example.com").as_deref(), Some("ada@example.com"));
+        assert_eq!(address("Work"), None);
+        assert_eq!(address("/aMTIzNA/principal/"), None);
+        assert_eq!(join_link("https://meet.google.com/abc-defg-hij", Some("ada+w@example.com")), "https://meet.google.com/abc-defg-hij?authuser=ada%2Bw@example.com");
+        assert_eq!(join_link("https://meet.google.com/abc-defg-hij", None), "https://meet.google.com/abc-defg-hij");
         assert_eq!(encode("A1/b:c@d e"), "A1%2Fb:c@d%20e");
         assert_eq!(cut("a\nb", 30), "a b");
         assert_eq!(cut("abcdef", 4), "abc…");

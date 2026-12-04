@@ -490,6 +490,14 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   finti (it/en, prossimo e in corso, titoli lunghi, chip su due righe): ~16 MB, ~0,1% CPU, 0
   processi, popup aperto o chiuso. Da provare dal vero con l'utente: colori dei calendari veri,
   i clic (riquadro, Partecipa, righe, chip).
+- `events`, la chiamata con l'account dell'evento (l'utente il 4/12/2026: una riunione aperta
+  dalla barra entrava in Dia con l'account personale, non con quello che l'ha in calendario): il
+  link era aperto senza `authuser`, e Google prende il primo account del browser. Ora
+  `?authuser=<indirizzo>` (`account`, `join_link`): l'indirizzo dell'utente fra gli invitati, poi
+  come organizzatore, poi il nome dell'account del calendario se è un indirizzo; senza, il link
+  com'era. `meet` resta senza parametri (lo confronta `meet_title`). Sulla barra vera dal
+  4/12/2026 (HEAD più solo questo lavoro), provato dall'utente in Dia: va. Vale solo con
+  l'account nello stesso profilo del browser.
 - `notifications`, ignorare senza aprire: una ✕ in fondo a ogni riga di app e di crash (il resto
   della riga apre, come prima) e `Ignora tutte` sotto quando le righe sono almeno due. Un badge
   ignorato resta nascosto (dal conto verde, dal popup e dai pallini di `aerospace`) finché non sale:
