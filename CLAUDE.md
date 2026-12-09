@@ -1049,6 +1049,24 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   avvio della barra (vale finché il processo vive), a meno dell'Accesso completo al disco: era
   l'attesa di ~30 s in `loading`. Da provare: un invio a una chat con non letti, la bolla "una
   volta" (non vista a schermo).
+- Mittente nei gruppi (l'utente il 6/12/2026, con uno screenshot: nel popup di un gruppo di
+  WhatsApp nessun nome sopra le bolle, «come se tutti i messaggi fossero inviati dalla stessa
+  persona»). Visto nel database vero, solo coi conteggi: i membri dei gruppi ora sono `…@lid`, e
+  `ZWAGROUPMEMBER.ZCONTACTNAME` è una stringa vuota, non un null, quindi il `coalesce` si fermava
+  lì (262 messaggi su 262 dell'ultimo mese). Ora `nullif` su ogni nome, e prima di tutto il nome
+  di rubrica da `ContactsV2.sqlite` nella stessa cartella (`wa::contacts`:
+  `ZWAADDRESSBOOKCONTACT`, `ZLID` o `ZWHATSAPPID` → `ZFULLNAME`; 259 su 262), poi il nome che
+  la persona si dà (`ZPUSHNAME` del messaggio, sempre pieno). Telegram: un messaggio arrivato
+  da solo (update corto) non porta il mittente (`sender()` è `None`): `tg::sender` ricorda i nomi
+  per id (`NAMES`), nome intero, e per uno mai visto richiede i messaggi della chat. Provato: il
+  test di `wa` (nome vuoto → nome del messaggio → nome di rubrica). Poi, chiesto dall'utente
+  appena visti i nomi («usa colori differenti per i nomi differenti»): un colore del tema per
+  mittente (`TINTS`, dieci; `tints`: dal nome, quindi resta da un giorno all'altro, e due nomi
+  della stessa chat lo dividono solo oltre i dieci), al posto del colore del servizio; con un
+  test, e coi dati finti sulla barra di prova (screenshot di `whatsapp` del README rifatto).
+  Sulla barra vera dal 6/12/2026, 16:34 e poi coi colori (HEAD `bb459aa` più solo questo lavoro).
+  Non provato dal vero da me: il popup coi gruppi veri, e Telegram (che non andasse lì lo dice
+  solo l'utente: dal codice la storia di una chat i nomi li ha).
 - Slider dei vocali (l'utente il 30/11/2026: «se sposto lo slider di un audio whatsapp ricomincia
   comunque da 0 il vocale»). La causa vera l'ha mostrata il meter di `AVAudioPlayer`
   (`isMeteringEnabled`, `averagePower` ogni 0,1 s, a volume 0), non `currentTime`: su macOS 26,

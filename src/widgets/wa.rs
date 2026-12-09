@@ -7,6 +7,7 @@
 //! And the way back: a reply typed in the bar is sent through the app with Accessibility (see
 //! `send`), as nothing else writes to a chat.
 
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 
@@ -158,13 +159,14 @@ pub fn read(dir: &Path, recent: usize) -> Result<Vec<Chat>, Error> {
     // 6 and 10 are what the app says itself (who joined, a missed call); the rest without a text
     // or a file is dropped below
     let sql = "SELECT m.Z_PK, m.ZISFROMME, m.ZMESSAGEDATE, m.ZMESSAGETYPE, m.ZTEXT, \
-               coalesce(g.ZCONTACTNAME, (SELECT n.ZPUSHNAME FROM ZWAPROFILEPUSHNAME n WHERE n.ZJID = g.ZMEMBERJID), m.ZPUSHNAME, g.ZMEMBERJID), \
-               i.ZMEDIALOCALPATH, i.ZXMPPTHUMBPATH, i.ZMOVIEDURATION, i.ZTITLE, i.ZMEDIAURL, i.ZVCARDNAME \
+               coalesce(nullif(g.ZCONTACTNAME, ''), (SELECT nullif(n.ZPUSHNAME, '') FROM ZWAPROFILEPUSHNAME n WHERE n.ZJID = g.ZMEMBERJID), nullif(m.ZPUSHNAME, ''), g.ZMEMBERJID), \
+               i.ZMEDIALOCALPATH, i.ZXMPPTHUMBPATH, i.ZMOVIEDURATION, i.ZTITLE, i.ZMEDIAURL, i.ZVCARDNAME, g.ZMEMBERJID \
                FROM ZWAMESSAGE m \
                LEFT JOIN ZWAMEDIAITEM i ON m.ZMEDIAITEM = i.Z_PK \
                LEFT JOIN ZWAGROUPMEMBER g ON m.ZGROUPMEMBER = g.Z_PK \
                WHERE m.ZCHATSESSION = ?1 AND m.ZMESSAGETYPE NOT IN (6, 10) \
                ORDER BY m.ZMESSAGEDATE DESC, m.Z_PK DESC LIMIT ?2";
+    let contacts = if chats.iter().any(|c| c.group) { contacts(dir) } else { HashMap::new() };
     for (chat, id) in chats.iter_mut().zip(ids) {
         let group = chat.group;
         let messages = &mut chat.messages;
@@ -175,7 +177,11 @@ pub fn read(dir: &Path, recent: usize) -> Result<Vec<Chat>, Error> {
             let mut m = Message {
                 id: row.int(0),
                 mine: row.int(1) != 0,
-                sender: if group { sender(&row.text(5)) } else { String::new() },
+                sender: match contacts.get(&row.text(12)) {
+                    _ if !group => String::new(),
+                    Some(name) => name.clone(),
+                    None => sender(&row.text(5)),
+                },
                 at: row.double(2) + EPOCH,
                 kind,
                 text: row.text(4),
@@ -225,6 +231,27 @@ fn kind(n: i64) -> Kind {
         46 => Kind::Poll,
         _ => Kind::Other,
     }
+}
+
+/// The names the user gave to people, by jid: the app's copy of the address book. A group's
+/// members are known by an id of WhatsApp's (`…@lid`) and have an empty name in the chats'
+/// database, so who wrote a message is looked up here; older ones by their number. Empty if the
+/// file isn't there or can't be read: then people are called as they call themselves.
+fn contacts(dir: &Path) -> HashMap<String, String> {
+    let mut names = HashMap::new();
+    let file = dir.join("ContactsV2.sqlite");
+    if !file.is_file() {
+        return names;
+    }
+    let Ok(db) = Db::open(&file) else { return names };
+    let _ = db.each("SELECT ZLID, ZWHATSAPPID, ZFULLNAME FROM ZWAADDRESSBOOKCONTACT WHERE ZFULLNAME <> ''", &[], |row| {
+        for jid in [row.text(0), row.text(1)] {
+            if !jid.is_empty() {
+                names.insert(jid, row.text(2));
+            }
+        }
+    });
+    names
 }
 
 /// A member with no name is a jid: its number.
@@ -900,12 +927,13 @@ mod tests {
             INSERT INTO ZWACHATSESSION VALUES (5, '15550102@s.whatsapp.net', 'Older', 0, 0, 10, 0, 0, 0);
             INSERT INTO ZWACHATPROPERTIES VALUES (2, 9999999999);
             INSERT INTO ZWAGROUPMEMBER VALUES (1, NULL, '15550103@s.whatsapp.net');
+            INSERT INTO ZWAGROUPMEMBER VALUES (2, '', '77001@lid');
             INSERT INTO ZWAPROFILEPUSHNAME VALUES ('15550103@s.whatsapp.net', 'Sam');
             INSERT INTO ZWAMEDIAITEM VALUES (1, 'Media/a/voice.opus', NULL, 14, NULL, 'https://mmg.whatsapp.net/x', NULL);
             INSERT INTO ZWAMEDIAITEM VALUES (2, NULL, NULL, 0, 'A page', 'https://example.com/a', NULL);
             INSERT INTO ZWAMESSAGE VALUES (1, 2, 0, 40, 0, 'first', NULL, NULL, 1);
             INSERT INTO ZWAMESSAGE VALUES (2, 2, 0, 45, 6, NULL, NULL, NULL, NULL);
-            INSERT INTO ZWAMESSAGE VALUES (3, 2, 0, 50, 3, NULL, NULL, 1, 1);
+            INSERT INTO ZWAMESSAGE VALUES (3, 2, 0, 50, 3, NULL, '~Lee', 1, 2);
             INSERT INTO ZWAMESSAGE VALUES (4, 1, 1, 90, 7, 'look https://example.com/a', NULL, 2, NULL);
             INSERT INTO ZWAMESSAGE VALUES (5, 1, 0, 100, 66, NULL, NULL, NULL, NULL);
             INSERT INTO ZWAMESSAGE VALUES (6, 5, 0, 10, 12, NULL, NULL, NULL, NULL);
@@ -935,6 +963,12 @@ mod tests {
         // What the app says itself is left out; a member is called as they call themselves
         assert_eq!(group.messages.iter().map(|m| m.id).collect::<Vec<_>>(), [1, 3]);
         assert_eq!(group.messages[0].sender, "Sam");
+        // The app leaves an empty name for a member it knows by its own id: then it's the name
+        // the message came with, or the one in the user's contacts
+        assert_eq!(group.messages[1].sender, "~Lee");
+        let sql = "CREATE TABLE ZWAADDRESSBOOKCONTACT (ZLID, ZWHATSAPPID, ZFULLNAME); INSERT INTO ZWAADDRESSBOOKCONTACT VALUES ('77001@lid', '15550104@s.whatsapp.net', 'Lee Marsh');";
+        assert!(std::process::Command::new("/usr/bin/sqlite3").arg(dir.join("ContactsV2.sqlite")).arg(sql).status().unwrap().success());
+        assert_eq!(read(&dir, 1).unwrap()[0].messages[1].sender, "Lee Marsh");
         let voice = &group.messages[1];
         assert_eq!((voice.kind, voice.seconds), (Kind::Voice, 14.0));
         assert!(voice.file.as_deref().is_some_and(|f| f.ends_with("Message/Media/a/voice.opus")) && voice.url.is_empty());

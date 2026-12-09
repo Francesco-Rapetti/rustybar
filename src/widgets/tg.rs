@@ -399,6 +399,31 @@ fn attributes(doc: &Document) -> (bool, bool) {
     found
 }
 
+/// The names of who wrote in the groups, by their id: a message that comes on its own (a short
+/// update) doesn't bring its sender along, but they have often written before.
+static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Who wrote a message of a group, with the whole name (two people may share the first); empty
+/// when Telegram says nobody (a channel's post, an admin who writes as the group) or when the
+/// sender isn't known yet.
+fn sender(m: &grammers_client::message::Message) -> String {
+    let Some(id) = m.sender_id() else { return String::new() };
+    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let names = names.get_or_insert_with(HashMap::new);
+    match m.sender() {
+        Some(peer) => {
+            let name = match peer {
+                Peer::User(u) if u.deleted() => t("Account eliminato", "Deleted Account").to_string(),
+                Peer::User(u) => u.full_name(),
+                other => other.name().unwrap_or_default().to_string(),
+            };
+            names.insert(jid(id), name.clone());
+            name
+        }
+        None => names.get(&jid(id)).cloned().unwrap_or_default(),
+    }
+}
+
 /// A message of Telegram as the widget's; None for what a chat says itself (who joined).
 fn convert(m: &grammers_client::message::Message, group: bool) -> Option<Message> {
     if m.action().is_some() {
@@ -408,7 +433,7 @@ fn convert(m: &grammers_client::message::Message, group: bool) -> Option<Message
     let mut out = Message {
         id: message_id(date, m.id()),
         mine: m.outgoing(),
-        sender: if group { m.sender().and_then(|s| s.name()).unwrap_or_default().to_string() } else { String::new() },
+        sender: if group && !m.outgoing() { sender(m) } else { String::new() },
         at: date as f64,
         kind: Kind::Text,
         text: m.text().to_string(),
@@ -727,6 +752,9 @@ impl Connection {
         let id = jid(m.peer_id());
         let Some(entry) = self.entry(&id) else { return false };
         let Some(converted) = convert(&m, entry.chat.group) else { return true };
+        // Somebody who never wrote here before, in a message that came without them: the chat's
+        // messages again, which come with who wrote them
+        let unknown = entry.chat.group && !converted.mine && converted.sender.is_empty() && m.sender_id().is_some();
         entry.raw.insert(m.id(), m.clone());
         match entry.chat.messages.iter_mut().find(|old| old.id == converted.id) {
             Some(old) => {
@@ -746,6 +774,9 @@ impl Connection {
                 }
             }
             None => {}
+        }
+        if unknown {
+            self.histories(vec![id]);
         }
         true
     }

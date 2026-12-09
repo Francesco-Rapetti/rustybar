@@ -522,6 +522,34 @@ fn summary(m: &Message) -> (Option<&'static str>, String) {
     }
 }
 
+/// The colors of the names in a group, from the theme: far from each other, in an order that
+/// keeps neighbours apart.
+const TINTS: [&str; 10] = ["blue", "peach", "green", "mauve", "yellow", "pink", "teal", "red", "sky", "lavender"];
+
+/// A color of `TINTS` for each of `names`, so that who wrote what is seen at a glance: a name
+/// keeps its color from one day to the next (it comes from the name), and two names of a chat
+/// share one only when there are more names than colors (the one taken moves to the next free).
+fn tints<'a>(names: impl Iterator<Item = &'a str>) -> HashMap<&'a str, usize> {
+    let mut sorted: Vec<&str> = names.filter(|n| !n.is_empty()).collect();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut taken = [false; TINTS.len()];
+    let mut out = HashMap::new();
+    for name in sorted {
+        // FNV-1a: the same on every run, unlike the standard hasher
+        let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+        let mut slot = (hash % TINTS.len() as u64) as usize;
+        if taken.iter().any(|t| !t) {
+            while taken[slot] {
+                slot = (slot + 1) % TINTS.len();
+            }
+        }
+        taken[slot] = true;
+        out.insert(name, slot);
+    }
+    out
+}
+
 /// The first name of who wrote in a group.
 fn first_name(name: &str) -> &str {
     name.split_whitespace().next().unwrap_or(name)
@@ -1085,13 +1113,13 @@ impl WhatsApp {
 
     /// A message as the chat shows it: a bubble at the left, or at the right if it's mine, with
     /// what it is inside and the time under it.
-    fn bubble(&self, rx: &Rx, chat: &Chat, m: &Message, now: f64) -> Node {
+    fn bubble(&self, rx: &Rx, chat: &Chat, m: &Message, tint: Option<Rgba>, now: f64) -> Node {
         let th = rx.theme;
         let font = th.font();
         let ink = th.text;
         let mut inside: Vec<Node> = Vec::new();
         if chat.group && !m.mine && !m.sender.is_empty() {
-            inside.push(Node::text(&m.sender, th.font_with(Weight::Semibold, th.small_size), self.service.color()).max_width(BUBBLE).key("sender"));
+            inside.push(Node::text(&m.sender, th.font_with(Weight::Semibold, th.small_size), tint.unwrap_or(self.service.color())).max_width(BUBBLE).key("sender"));
         }
         let text_lines = |text: &str, color: Rgba| -> Vec<Node> {
             text.lines().flat_map(|l| if l.trim().is_empty() { vec![String::new()] } else { wrap(l, &font, BUBBLE) }).enumerate().map(|(i, l)| Node::text(l, font.clone(), color).key(format!("t{i}"))).collect()
@@ -1255,13 +1283,16 @@ impl WhatsApp {
 
         let mut list = Vec::new();
         let mut last_day = String::new();
+        // Each one who writes in a group has a color for the name
+        let tints = tints(chat.messages.iter().filter(|m| !m.mine).map(|m| m.sender.as_str()));
         for m in &chat.messages {
             let d = day(m.at, now);
             if d != last_day {
                 list.push(Node::row(vec![Node::text(&d, th.font_with(Weight::Medium, 9.0), th.subtext).padding(2.0, 8.0, 2.0, 8.0).radius(8.0).background(th.surface.faded(0.6)).key("day")]).justify(Justify::Center).key(format!("day:{d}")));
                 last_day = d;
             }
-            list.push(self.bubble(rx, chat, m, now));
+            let tint = tints.get(m.sender.as_str()).and_then(|&i| th.color(TINTS[i]));
+            list.push(self.bubble(rx, chat, m, tint, now));
         }
         if list.is_empty() {
             list.push(Node::row(vec![Node::text(t("Nessun messaggio qui.", "No messages here."), th.small_font(), th.subtext).key("text")]).justify(Justify::Center).padding(12.0, 0.0, 12.0, 0.0).key("empty"));
@@ -2131,6 +2162,18 @@ mod tests {
         // Read in WhatsApp too: gone
         w.chats = vec![chat("a", 0, 6)];
         assert_eq!((w.total(), w.held_total(), w.waiting().len()), (0, 0, 0));
+    }
+
+    #[test]
+    fn each_name_of_a_group_has_its_color() {
+        let names = ["Ada", "Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal", "Ivy", "Jo"];
+        let all = tints(names.iter().copied().chain(["Ada", ""]));
+        // As many colors as names, none for nobody, and the same whoever else is there
+        assert_eq!(all.values().collect::<std::collections::HashSet<_>>().len(), names.len());
+        assert!(!all.contains_key(""));
+        assert_eq!(tints(["Ivy"].into_iter())["Ivy"], tints(["Ivy"].into_iter())["Ivy"]);
+        // One more than the colors still gets one
+        assert_eq!(tints(names.iter().copied().chain(["Kim"])).len(), 11);
     }
 
     #[test]
