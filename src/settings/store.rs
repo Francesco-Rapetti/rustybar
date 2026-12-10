@@ -477,13 +477,23 @@ fn set_in(doc: &mut DocumentMut, path: &[Seg], headers: usize, v: Value) {
     }
 }
 
-/// Removes the value at `path`, then the tables it leaves empty (unless they have a comment).
-fn remove_in(doc: &mut DocumentMut, path: &[Seg]) {
+/// Removes the value at `path`, then the tables it leaves empty, unless they have a comment: the
+/// comment toml_edit keeps before a `[header]` may belong to the table above (notes left at the
+/// end of a mode's bindings), and would go with it.
+///
+/// In AeroSpace's file a mode's `binding` stays, empty if need be, so that removing the last
+/// binding doesn't remove the mode: AeroSpace takes `mode.<name>.binding = {}`, but from 0.22 not
+/// an empty mode, and it wants `main` whenever another mode is there.
+fn remove_in(doc: &mut DocumentMut, tool: Tool, path: &[Seg]) {
     for n in (1..=path.len()).rev() {
         let (last, parent) = path[..n].split_last().expect("not empty");
         if n < path.len() {
             // Only an empty table goes, and never an element of an array
             let Seg::K(_) = last else { return };
+            if tool == Tool::AeroSpace && matches!(&path[..n], [Seg::K(m), Seg::K(_), Seg::K(b)] if m == "mode" && b == "binding") {
+                keep_table(doc, &path[..n]);
+                return;
+            }
             let empty = match find_mut(doc, &path[..n], false, 0) {
                 Some(GotMut::I(Item::Table(t))) => t.is_empty() && !t.decor().prefix().and_then(|p| p.as_str()).unwrap_or("").contains('#'),
                 Some(GotMut::I(Item::Value(Value::InlineTable(t))) | GotMut::V(Value::InlineTable(t))) => t.is_empty(),
@@ -510,6 +520,23 @@ fn remove_in(doc: &mut DocumentMut, path: &[Seg]) {
             }
             _ => return,
         }
+    }
+}
+
+/// Makes the table at `path` show in the file even when it's empty: a dotted one would print
+/// nothing (`binding.esc = …` without the key), so it becomes `binding = {}`, and an implicit one
+/// gets its `[header]`.
+fn keep_table(doc: &mut DocumentMut, path: &[Seg]) {
+    let Some((Seg::K(k), parent)) = path.split_last() else { return };
+    let Some(GotMut::I(Item::Table(p)) | GotMut::T(p)) = find_mut(doc, parent, false, 0) else { return };
+    let Some(Item::Table(t)) = p.get_mut(k) else { return };
+    if !t.is_empty() {
+        return;
+    }
+    if t.is_dotted() {
+        p.insert(k, Item::Value(Value::InlineTable(InlineTable::new())));
+    } else {
+        t.set_implicit(false);
     }
 }
 
@@ -565,7 +592,7 @@ fn same(a: &toml::Value, b: &toml::Value) -> bool {
 }
 
 pub fn remove(spot: &Spot) {
-    report(with(|s| s.edit(spot, |doc, _| remove_in(doc, &spot.path))));
+    report(with(|s| s.edit(spot, |doc, _| remove_in(doc, spot.tool, &spot.path))));
 }
 
 /// Changes the value at `spot` in place; nothing happens if there's none.
@@ -709,7 +736,7 @@ mod tests {
         let mut d = doc("e = [{ id = \"a\", name = \"A\" }]\n");
         set_in(&mut d, &[Seg::K("e".into()), Seg::I(0), Seg::K("icon".into())], 0, Value::from("i"));
         assert_eq!(d.to_string(), "e = [{ id = \"a\", name = \"A\", icon = \"i\" }]\n");
-        remove_in(&mut d, &[Seg::K("e".into()), Seg::I(0), Seg::K("icon".into())]);
+        remove_in(&mut d, Tool::RustyBar, &[Seg::K("e".into()), Seg::I(0), Seg::K("icon".into())]);
         assert_eq!(d.to_string(), "e = [{ id = \"a\", name = \"A\" }]\n");
     }
 
@@ -727,11 +754,35 @@ mod tests {
     #[test]
     fn remove_prunes_empty_tables() {
         let mut d = doc("[layout]\nleft = []\n\n[widgets.audio]\nsliders = false\n");
-        remove_in(&mut d, &path("widgets.audio.sliders"));
+        remove_in(&mut d, Tool::RustyBar, &path("widgets.audio.sliders"));
         assert_eq!(d.to_string(), "[layout]\nleft = []\n");
         let mut d = doc("x = [\"a\", \"b\", \"c\"]\n");
-        remove_in(&mut d, &path("x.0"));
+        remove_in(&mut d, Tool::RustyBar, &path("x.0"));
         assert_eq!(d.to_string(), "x = [\"b\", \"c\"]\n");
+        // A table with a comment before it stays: the comment may be the end of the one above
+        let mut d = doc("[a]\nx = 1\n# notes about a\n\n[b]\ny = 2\n");
+        remove_in(&mut d, Tool::RustyBar, &path("b.y"));
+        assert_eq!(d.to_string(), "[a]\nx = 1\n# notes about a\n\n[b]\n");
+    }
+
+    #[test]
+    fn remove_keeps_aerospace_modes() {
+        // The last binding goes, the mode stays: an empty mode or a missing main is an error
+        let mut d = doc("[mode.main.binding]\nalt-a = 'x'\n\n[mode.service.binding]\nesc = 'mode main'\n");
+        remove_in(&mut d, Tool::AeroSpace, &path("mode.main.binding.alt-a"));
+        remove_in(&mut d, Tool::AeroSpace, &path("mode.service.binding.esc"));
+        assert_eq!(d.to_string(), "[mode.main.binding]\n\n[mode.service.binding]\n");
+        // A dotted `binding` would print nothing, leaving `[mode.service]` empty
+        let mut d = doc("# service mode\n[mode.service]\nbinding.esc = 'mode main'\n");
+        remove_in(&mut d, Tool::AeroSpace, &path("mode.service.binding.esc"));
+        assert_eq!(d.to_string(), "# service mode\n[mode.service]\nbinding = {}\n");
+        let mut d = doc("mode.main.binding.alt-a = 'x'\n");
+        remove_in(&mut d, Tool::AeroSpace, &path("mode.main.binding.alt-a"));
+        assert_eq!(d.to_string(), "mode.main.binding = {}\n");
+        // Other tables are pruned as before
+        let mut d = doc("[mode.main.binding]\nalt-a = 'x'\n\n[workspace-to-monitor-force-assignment]\n1 = 'main'\n");
+        remove_in(&mut d, Tool::AeroSpace, &[Seg::K("workspace-to-monitor-force-assignment".into()), Seg::K("1".into())]);
+        assert_eq!(d.to_string(), "[mode.main.binding]\nalt-a = 'x'\n");
     }
 
     #[test]

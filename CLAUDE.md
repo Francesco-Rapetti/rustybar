@@ -188,6 +188,19 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   System Events sbaglia `frontmost` (dice sempre Claude) e con due processi `rbtest` confonde le
   finestre: per le prove `NSWorkspace` e AX per pid. Da provare dal vero con l'utente: ricarica di
   AeroSpace, `borders` aggiornato al volo, riavvio di MiddleClick, token di Home Assistant.
+- AeroSpace 0.22 (l'utente il 10/12/2026: aggiornato con `brew upgrade --cask`, tab native accese
+  con `experimental-native-tabs = true` nei dotfiles). La 0.22 rifiuta le tabelle vuote (`gaps`,
+  `key-mapping`, un modo, `if`…), accetta `mode.<nome>.binding = {}` e vuole `main` se c'è un altro
+  modo. La pagina Scorciatoie, togliendo l'ultima scorciatoia di un modo, toglieva il modo (o
+  lasciava `[mode.X]` vuoto, se commentato e con `binding.esc = …`): ora `remove_in` nel file di
+  AeroSpace lascia sempre `binding`, vuoto se serve (`keep_table`: un dotted diventa
+  `binding = {}`). Le tabelle con un commento restano: toml_edit attacca a un `[header]` anche i
+  commenti in fondo alla tabella sopra (nei dotfiles le righe `# sticky…` di `service` stanno su
+  `[workspace-to-monitor-force-assignment]`). Provato coi test di `store`, non nella finestra; non
+  sulla barra vera. Imparato: riavviare AeroSpace riporta nel workspace attivo le finestre senza una
+  regola (8 su 14): dirlo all'utente prima. Con le tab native `subscribe --all` dà un cambio di tab
+  come finestra nuova (#2429) e il widget `aerospace` rilegge a ogni evento: da guardare il costo,
+  e se una finestra con le tab conta come una sola.
 - Temi: 24 palette in `theme::PRESETS` (Catppuccin ×4, Dracula, Everforest, Gruvbox, Kanagawa,
   Nord, One, Rosé Pine, Solarized, Tokyo Night), prese dai repository dei temi e messe sui 26 nomi
   di Catppuccin (colori mancanti ripetuti, grigi mancanti mescolati; un test controlla l'ordine dal
