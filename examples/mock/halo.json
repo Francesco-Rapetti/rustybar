@@ -1,0 +1,222 @@
+{
+  "start": "print",
+  "states": {
+    "none": {},
+    "print": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "print:1",
+          "symbol": "printer",
+          "label": "Headphone stand",
+          "text": "Layer 120 of 300 · ends at 17:42",
+          "short": "1 h 12",
+          "progress": 0.45,
+          "preview_file": "home/cover.png",
+          "buttons": [
+            {
+              "action": "pause",
+              "label": "Pause",
+              "symbol": "pause.fill",
+              "style": "primary"
+            },
+            {
+              "action": "stop",
+              "label": "Stop",
+              "symbol": "stop.fill",
+              "style": "plain"
+            }
+          ]
+        },
+        {
+          "id": "clean:1",
+          "symbol": "robotic.vacuum",
+          "label": "Cleaning",
+          "text": "Kitchen · 60%",
+          "short": "25 min",
+          "progress": 0.6,
+          "buttons": [
+            {
+              "action": "pause",
+              "label": "Pause",
+              "symbol": "pause.fill",
+              "style": "primary"
+            },
+            {
+              "action": "dock",
+              "label": "Back to the dock",
+              "symbol": "house",
+              "style": "plain"
+            }
+          ]
+        }
+      ]
+    },
+    "ring": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "intercom:1",
+          "urgent": true,
+          "open": true,
+          "symbol": "bell.and.waves.left.and.right.fill",
+          "tint": "yellow",
+          "label": "Intercom",
+          "title": "Someone's at the door",
+          "caption": "Intercom · Entrance",
+          "text": "Ringing for {time}",
+          "since": 12,
+          "photo_file": "home/camera.png",
+          "buttons": [
+            {
+              "action": "hang_up",
+              "label": "Hang up",
+              "symbol": "phone.down.fill",
+              "style": "red"
+            },
+            {
+              "action": "open",
+              "label": "Open",
+              "symbol": "door.left.hand.open",
+              "style": "primary"
+            },
+            {
+              "action": "answer",
+              "label": "Answer",
+              "symbol": "phone.fill",
+              "style": "green"
+            }
+          ]
+        },
+        {
+          "id": "print:1",
+          "symbol": "printer",
+          "label": "Headphone stand",
+          "text": "Layer 120 of 300 · ends at 17:42",
+          "short": "1 h 12",
+          "progress": 0.45,
+          "buttons": [
+            {
+              "action": "pause",
+              "label": "Pause",
+              "symbol": "pause.fill",
+              "style": "primary"
+            }
+          ]
+        }
+      ]
+    },
+    "call": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "intercom:1",
+          "urgent": true,
+          "symbol": "phone.fill",
+          "tint": "green",
+          "label": "Intercom",
+          "title": "On a call",
+          "caption": "Intercom · Entrance",
+          "text": "Entrance · {time}",
+          "since": 42,
+          "photo_file": "home/camera.png",
+          "buttons": [
+            {
+              "action": "call",
+              "label": "Back to the call",
+              "symbol": "phone.fill",
+              "style": "green"
+            }
+          ]
+        },
+        {
+          "id": "print:1",
+          "symbol": "printer",
+          "label": "Headphone stand",
+          "text": "Layer 120 of 300 · ends at 17:42",
+          "short": "1 h 12",
+          "progress": 0.45,
+          "buttons": [
+            {
+              "action": "pause",
+              "label": "Pause",
+              "symbol": "pause.fill",
+              "style": "primary"
+            }
+          ]
+        }
+      ]
+    },
+    "door": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "intercom:1",
+          "urgent": true,
+          "symbol": "door.left.hand.open",
+          "tint": "green",
+          "label": "Door open",
+          "caption": "Intercom · Entrance",
+          "text": "Closes in {time}",
+          "until": 9,
+          "from": 1,
+          "photo_file": "home/camera.png",
+          "buttons": [
+            {
+              "action": "close",
+              "label": "Close now",
+              "style": "plain"
+            }
+          ]
+        }
+      ]
+    },
+    "payslips": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "payslips",
+          "symbol": "tray.and.arrow.down",
+          "label": "Payslips",
+          "text": "Reading 12 of 40",
+          "short": "12/40",
+          "progress": 0.3
+        }
+      ]
+    },
+    "done": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "print:1",
+          "symbol": "printer",
+          "label": "Print done",
+          "title": "Print done in 3 h 20",
+          "text": "Headphone stand",
+          "done": true,
+          "buttons": [
+            {
+              "action": "printer_off",
+              "label": "Turn off the printer",
+              "symbol": "power",
+              "style": "primary"
+            }
+          ]
+        }
+      ],
+      "notice": {
+        "id": "print:1:done",
+        "symbol": "checkmark.circle.fill",
+        "tint": "green",
+        "title": "Print done in 3 h 20",
+        "text": "Headphone stand"
+      }
+    }
+  }
+}

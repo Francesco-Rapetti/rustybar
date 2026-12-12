@@ -1614,6 +1614,36 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   vera dal 30/11/2026, 11:51 (stessa base dell'installazione di prima): 31 MB in 2 processi,
   0,52% CPU nel primo minuto, 0 processi. Da provare con l'utente: un task vero (type check,
   script, debug), un esito vero, Guitar Pro che suona dietro.
+- **`halo`** (12/12/2026): le notifiche in diretta di Halo, l'app di casa dell'utente (stampe,
+  robot, timer, buste paga, citofono), nel notch o in una pill al centro. Halo è nella sandbox:
+  non può lanciare `rustybar msg` né aprire il socket, quindi parla con notifiche distribuite
+  (`com.francescorapetti.halo.live` da Halo, `io.github.francesco-rapetti.rustybar.halo` dalla
+  barra: `hello`, `bye`, `action`), col JSON nell'`object` perché la sandbox toglie `userInfo`.
+  Halo descrive ogni cosa (simbolo, nome, tempo, linea, foto, tasti) e la barra la disegna: la
+  barra non sa niente di casa. Formato nel README («Halo»). Scelte dell'utente sui disegni:
+  isola a riposo F (simbolo e nome a sinistra, tempo e `+1` a destra, linea in fondo), con la
+  musica C (la musica tiene il notch e Halo è un segno nella sua isola; una cosa `urgent`, il
+  citofono, prende il notch e la musica diventa il segno, con `halo::holds_notch` come per
+  `deck`), squillo A (la scheda si apre da sola con la foto grande e i tasti), mouse A (righe,
+  poi al clic la scheda). Le foto arrivano in base64 e si scrivono in
+  `~/Library/Caches/rustybar/halo/`, tolte quando nessuno le usa più; l'anteprima di una stampa
+  sta sotto i 170 pt, la foto del citofono è larga quanto la scheda. Quando Halo si chiude
+  (`NSWorkspaceDidTerminateApplicationNotification`) quello che mostrava sparisce. Dati finti:
+  `msg trigger halo state=print|ring|call|door|payslips|done|none`. Provato coi dati finti sulla barra
+  di prova col notch (con un notch finto temporaneo in `display.rs`, tolto: isola a riposo, segno
+  nell'isola della musica e del deck, squillo che prende il notch con la scheda aperta da sola,
+  porta aperta col conto alla rovescia, avviso di fine, righe sotto il mouse, scheda) e senza
+  notch (pill, scheda, squillo). Con lo squillo che conta i secondi e la scheda aperta 16 MB,
+  0,26% CPU; a riposo 16 MB, 0,03% CPU, 0 processi in 30 s. Provato dal vivo lo stesso giorno con
+  Halo vera nella sandbox: `hello` e i tasti arrivano a Halo, da Halo è arrivato fino a un
+  `object` di 70 KB (la «Prova» delle sue Impostazioni, con l'icona in PNG), uno squillo del
+  citofono finto ha aperto da solo la scheda; il testo della scheda va a capo su tre righe al
+  massimo. `accent` arriva sempre (con «Sistema» è l'accento del Mac). Una Halo di prova con un
+  altro bundle (`com.francescorapetti.halo.citofono`) parla anch'essa con la barra: la barra pulisce
+  quando si chiude una qualsiasi `com.francescorapetti.halo…`. Installata sulla barra vera il
+  12/12/2026, con `halo` dopo `deck` nel `center` dei dotfiles (35 MB, 1,6% CPU sulla barra vera
+  intera, 0 processi in 30 s). Da provare con l'utente: un notch vero, una stampa vera, i tasti
+  premuti col mouse.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

@@ -152,6 +152,10 @@ hints_ask = true          # an app of Electron or Chromium is asked to show its 
 # with_stream_deck = false # in the notch with a Stream Deck plugged in too
 # hover = true            # under the mouse it grows with five commands and a dial
 #
+# [widgets.halo]          # not in the layout above: after now_playing and deck in center
+# notch = true            # around the notch, where there is one; false, a pill there too
+# hover = true            # under the mouse it grows with a row for each thing going on
+#
 # [widgets.events]
 # soon = 30               # minutes before an event when its time turns yellow
 # sooner = 15             # peach

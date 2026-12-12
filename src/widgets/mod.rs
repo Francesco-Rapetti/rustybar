@@ -27,6 +27,7 @@ pub mod fn_keys;
 pub mod front_app;
 pub mod gauge;
 pub mod guitarpro;
+pub mod halo;
 pub mod hid;
 pub mod home;
 pub mod meet;
@@ -417,7 +418,7 @@ pub trait Widget: Any {
 }
 
 /// The kinds `create` knows, in the order of the settings window's sidebar.
-pub const KINDS: &[&str] = &["apple", "aerospace", "front_app", "now_playing", "deck", "home", "system", "docker", "claude", "audio", "network", "battery", "devices", "fn_keys", "whatsapp", "telegram", "slack", "teams", "events", "clock", "notifications"];
+pub const KINDS: &[&str] = &["apple", "aerospace", "front_app", "now_playing", "deck", "home", "system", "docker", "claude", "audio", "network", "battery", "devices", "fn_keys", "whatsapp", "telegram", "slack", "teams", "halo", "events", "clock", "notifications"];
 
 /// The name among `known` that `name` is most likely a typo of: at most two letters off.
 pub fn closest<'a>(name: &str, known: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
@@ -464,6 +465,7 @@ pub fn create(kind: &str, options: &Options) -> Option<Box<dyn Widget>> {
         "slack" => Box::new(whatsapp::WhatsApp::new(options, whatsapp::Service::Slack)),
         "teams" => Box::new(whatsapp::WhatsApp::new(options, whatsapp::Service::Teams)),
         "deck" => Box::new(deck::Deck::new(options)),
+        "halo" => Box::new(halo::Halo::new(options)),
         _ => return None,
     })
 }

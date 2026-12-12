@@ -796,9 +796,9 @@ pub fn island_mark() -> Option<Node> {
 /// What the island shows of the rest of the Mac, right of the notch before its own signs: fn
 /// while F1, F2… are standard keys, if `fn_keys` asks for it there; WhatsApp's unread messages
 /// and the voice note that plays, if `whatsapp` wants the notch; what VS Code or Guitar Pro does
-/// behind, with `deck` in the layout.
+/// behind, with `deck` in the layout; what Halo has going on, with `halo`.
 fn island_marks(th: &Theme) -> Vec<Node> {
-    super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::deck::island_mark(th)).collect()
+    super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::deck::island_mark(th)).chain(super::halo::island_mark(th)).collect()
 }
 
 /// How big the cover is in the island: as far from its top as from its bottom, as in the pill.
@@ -892,16 +892,19 @@ impl Widget for NowPlaying {
 
     fn bar(&self, rx: &Rx) -> Option<Node> {
         let th = rx.theme;
+        // Halo's intercom takes the notch for the moment it rings, from a call too (see `halo`)
+        let halo = super::halo::holds_notch();
         if let Some(c) = self.shown_call() {
-            return Some(match self.island(rx) {
-                Some(island) => self.call_island(rx, c, island),
-                None => self.call_pill(rx, c),
-            });
+            return match self.island(rx) {
+                Some(_) if halo => None,
+                Some(island) => Some(self.call_island(rx, c, island)),
+                None => Some(self.call_pill(rx, c)),
+            };
         }
-        // The deck has the notch while its app is in front (see `deck`): what plays goes in its
-        // right wing, the sign of the island's right wing
+        // The deck has the notch while its app is in front (see `deck`), and Halo while something
+        // urgent goes on: what plays goes in its right wing, the sign of the island's right wing
         if let Some(island) = self.island(rx) {
-            let yields = super::deck::holds_notch();
+            let yields = halo || super::deck::holds_notch();
             let sign = self.current().filter(|_| yields).map(|p| music_sign(&self.notch_theme(rx.theme, p), p, island_cover(island)));
             MUSIC.set(sign.map(|s| (crate::app::current_gen(), s)));
             if yields {
@@ -909,7 +912,7 @@ impl Widget for NowPlaying {
             }
         }
         // Nor a pill of its own beside the deck's island: no room taken from the bar
-        if self.notch && rx.display.notch.is_some() && super::deck::holds_notch() {
+        if self.notch && rx.display.notch.is_some() && (halo || super::deck::holds_notch()) {
             return None;
         }
         let p = self.current()?;
@@ -1068,6 +1071,10 @@ impl Widget for NowPlaying {
         // one (its own pill grows, without a notch)
         if island && let Some(message) = super::whatsapp::guest_notice(rx) {
             return Some(message);
+        }
+        // And what Halo has just finished, while Halo is a mark here
+        if island && let Some(ended) = super::halo::guest_notice(rx) {
+            return Some(ended);
         }
         if self.warning() && time::now() - self.warned < 4.0 {
             return Some(warning_notice(rx, island));

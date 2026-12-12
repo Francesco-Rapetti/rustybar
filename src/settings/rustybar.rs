@@ -66,6 +66,14 @@ fn info(kind: &str) -> (&'static str, &'static str, &'static str) {
         "notifications" => (t("Notifiche", "Notifications"), "bell.badge.fill", t("I crash di RustyBar e gli aggiornamenti di Homebrew; ogni app scelta è un widget suo lì accanto, con ciò che notifica.", "RustyBar's crashes and Homebrew updates; each app you choose is a widget of its own beside it, with what it notifies.")),
         "home" => ("Home Assistant", "house.fill", t("I dispositivi di casa, in diretta, e una plancia per comandarli.", "The devices of the house, live, and a dashboard to control them.")),
         "claude" => ("Claude", "sparkle", t("Quanto dei limiti del piano ha usato ogni account Claude.", "How much of the plan's limits each Claude account has used.")),
+        "halo" => (
+            "Halo",
+            "smallcircle.filled.circle",
+            t(
+                "Quello che Halo, l'app di casa, ha in corso: stampe, robot, timer, buste paga, il citofono che suona. Nel notch, o in una pillola al centro.",
+                "What Halo, the app of the house, has going on: prints, the robot, timers, payslips, the intercom ringing. In the notch, or in a pill in the middle.",
+            ),
+        ),
         "docker" => ("Docker", "shippingbox.fill", t("I container, con i pulsanti per gestirli, e lo spazio su disco da pulire.", "The containers, with buttons to manage them, and the disk space to clean up.")),
         _ => ("", "puzzlepiece.extension.fill", t("Un widget scritto in Lua, in widgets/ accanto alla config.", "A widget written in Lua, in widgets/ next to the config.")),
     }
@@ -664,6 +672,21 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
                 true,
             );
             &["paused", "notch", "hover", "other_apps", "cover_colors", "calls", "dictation_key"]
+        }
+        "halo" => {
+            f.group(Some(t("Opzioni", "Options")));
+            f.toggle_at(
+                t("Nel notch", "In the notch"),
+                Some(t(
+                    "Sugli schermi col notch, attorno al notch; mentre suona la musica è un segno nella sua isola, ma il citofono prende il notch",
+                    "On screens with a notch, around the notch; while music plays it's a mark in its island, but the intercom takes the notch",
+                )),
+                &spot.k("notch"),
+                true,
+            );
+            f.toggle_at(t("Righe sotto il mouse", "Rows under the mouse"), Some(t("Col mouse sopra si allunga con una riga per ogni cosa in corso", "Under the mouse it grows with a row for each thing going on")), &spot.k("hover"), true);
+            f.note(t("Cosa mostrare lo decide Halo, nelle sue Impostazioni › Notifiche in diretta.", "What to show is up to Halo, in its Settings › Live notifications."));
+            &["notch", "hover"]
         }
         "front_app" | "battery" | "network" | "docker" => {
             f.group(Some(t("Opzioni", "Options")));

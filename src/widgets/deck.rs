@@ -1104,7 +1104,7 @@ impl Deck {
         let size = (island.height - 12.0).clamp(12.0, 28.0);
         let inset = ((island.height - size) / 2.0).round();
         let mut left = vec![Node::app_icon(self.front_bundle_of(app), size).key("icon")];
-        let mut right = super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).collect::<Vec<_>>();
+        let mut right = super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::halo::island_mark(th)).collect::<Vec<_>>();
         // Its app behind, doing something: the island says only that
         let behind = !self.visible();
         let (main, more) = if behind { self.busy_texts(app) } else { self.rest_texts(app) };
@@ -1462,6 +1462,8 @@ impl Widget for Deck {
     fn bar(&self, rx: &Rx) -> Option<Node> {
         let app = self.shown()?;
         match rx.island {
+            // Halo's intercom has the notch for the moment it rings (see `halo`)
+            Some(_) if super::halo::holds_notch() => None,
             Some(island) => Some(self.island(rx, island, app)),
             // On a screen without a notch, a pill: from the keyboard, for the popup to come from,
             // and while an app does something, with what

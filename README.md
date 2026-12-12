@@ -24,6 +24,7 @@ processes a minute.
 | `devices` | The batteries of the mice, trackpads, keyboards, controllers and headphones that run low, or of the kinds you pin, side by side: the kind, a short name, a small bar and the level, colored by how full it is, and a bolt while it charges, with how long until it's full and at what time where the bar has room (`47 min · 15:52`, from how fast its level goes up); one asleep behind its receiver stays dimmed. Not in the default layout | A tile for each connected device: its kind, name, maker, how it's connected, whether it charges and when it will be full, the level big and as a bar (one for each half of a split keyboard, each earbud and the case), tinted when it runs low; then the others, and Bluetooth settings |
 | `fn_keys` | A mark while F1, F2… are standard function keys (so that play/pause, volume and brightness want fn), where you choose: a pill like the fn key, a dot, fn beside the Apple logo or in the notch's island, an F after AeroSpace's workspaces, a tab at the edge of the screen. Hidden the rest of the time; a click switches back. Not in the default layout | — (under the mouse, the key or the dot grows with a switch) |
 | `deck` | On a screen with a notch, while VS Code or Guitar Pro is in front and no Stream Deck is plugged in, that app's Stream Deck profile in the notch: around it the app's state (VS Code: the branch with how far ahead and behind, problems, unsaved files, a bug while it debugs; Guitar Pro: the score and the track, loop, metronome and count-in, and whether it plays), and the music's sign if something plays; with the app behind, what goes on in it (a task or a script that runs, a score that plays), also as a pill on a screen with no notch. Under the mouse it grows with five commands and a dial; a compose sequence opens it from the keyboard, whichever app is in front (see [Deck](#deck)). Not in the default layout: after `now_playing` in `center` | The whole deck: the profile's pages as tabs, ten keys on each, and the dials (‹ › turn one, its middle pushes it); opened from the keyboard, every key and dial has a key of its own |
+| `halo` | What [Halo](#halo), an app of the house, has going on live (a print, the robot, a timer, payslips that load, the intercom ringing): around the notch, or in a pill in the middle of a screen without one, the most urgent thing with its time, `+1` for the others and a line as long as how far it has got; a mark in the music's island while something plays, but the intercom takes the notch. Under the mouse a row for each thing, with its line and its first button. Not in the default layout: after `now_playing` and `deck` in `center` | The card of a thing: its picture, its text, its line and its buttons, the others in rows under it, and Open Halo; the intercom opens it by itself |
 | `clock` | Date and time in the language and format of your Mac | A calendar that scrolls through the months without end; a click on a day opens it in Calendar |
 | `audio` | The output and the input in use, with the battery of Bluetooth devices and the volume of each: the pill has a part for the output and one for the input, with a line along its bottom as long as the volume, and a drag across a part changes it (`volume` picks another look: `veil` fills the part that far under the text, `solid` fills it with the accent, `mark` is a lighter veil that ends with a line, `slider` puts a slider after each device, `none` shows no volume); the sliders are the first thing to go when the bar has no room; the Mac's own speakers and microphone, or both halves of a headset, show as one pill, whole, with the output's volume along its bottom half and the microphone's, in another color, along its top one (a drag across a half changes that one) | A dashboard: the output and input volume, each with its level and a slider; tiles for the devices to switch to and for the paired Bluetooth headphones and speakers to connect or disconnect |
 | `network` | The VPN, then the Wi-Fi network and its band, or Ethernet; the icon turns yellow or red when there's no connection | A dashboard: on top Wi-Fi on and off with the nearby networks to join as tiles (the password is asked once and kept in the keychain) and the wired services with a switch; under them the connection with its signal (or Ethernet's link speed), download and upload with the last 30 seconds as a graph and the VPN; then Details, closed until clicked: on Wi-Fi the link rate and generation, channel, band and width, signal-to-noise and security, then local and public IP, router with its ping, provider, DNS, MAC address and IPv6, each copied with a click |
@@ -71,7 +72,7 @@ function keys from Keyboard Settings' notification, what plays from the
 notifications of Music and Spotify, the sound from CoreAudio
 listeners, the batteries of the devices from powerd's notifications and IOKit's (a receiver
 plugged in or out), the network from the System Configuration store, the calendars from EventKit,
-WhatsApp's chats from the file its app writes them to, VS Code's state for `deck` from the file its Galleon Dev Deck extension writes, a Stream Deck plugged in or out from IOKit, Home Assistant from its WebSocket API, Docker from the `/events` stream of its Engine API, the clock
+WhatsApp's chats from the file its app writes them to, VS Code's state for `deck` from the file its Galleon Dev Deck extension writes, Halo's state from the distributed notifications it posts, a Stream Deck plugged in or out from IOKit, Home Assistant from its WebSocket API, Docker from the `/events` stream of its Engine API, the clock
 from a timer aligned to the minute. What has no event is read in-process on a timer: CPU, GPU and
 memory every 2 seconds, the Dock badges every 2 seconds (through Accessibility), the batteries
 behind a receiver or a cable every 5 minutes while one is plugged in, Guitar Pro's menus every 1.5
@@ -780,6 +781,55 @@ one. With the made-up data `app=` picks the app in front (`none` for neither),
 `stream_deck=1` plays a Stream Deck plugged in, `task=` runs one of the extension's keys (`tsc`,
 `align`…) or a script by name (`none` stops them all), `end=` ends one with `result=success`,
 `error` or `canceled`, and `playing=1` or `0` plays or stops Guitar Pro.
+
+### Halo
+
+Halo is an app of the house (Home Assistant, money, the pantry) with its own way of showing what
+goes on live: a print, the robot cleaning, a timer, payslips that load, the intercom ringing. The
+`halo` widget draws it in the notch, or in a pill in the middle of a screen without one. It isn't
+in the default layout; put it after `now_playing` and `deck` in `center`:
+
+```toml
+[layout]
+center = ["now_playing", "deck", "halo"]
+
+[widgets.halo]
+notch = true   # around the notch, where there is one; false, a pill there too
+hover = true   # under the mouse it grows with a row for each thing
+```
+
+At rest the island shows the first thing Halo sends, the most urgent: its symbol and its name left
+of the notch, its time and `+1` for the others right of it, a line along the bottom as long as how
+far it has got. While something plays the music keeps the notch and Halo's first thing is a mark
+in its island; an urgent thing (the intercom ringing, the door open) takes the notch, and the
+music is a mark in Halo's island. Under the mouse it grows with a row for each thing (its time, its
+line, its first button); a click on one opens its card: the picture, the text, the line and every
+button, the others in rows under it, and Open Halo. The intercom ringing opens its card by itself,
+with the camera's photo, until it stops. Something that has just ended grows the island for a
+moment with a summary.
+
+Halo is sandboxed, so it talks to the bar through distributed notifications, with the JSON in the
+notification's object (the sandbox drops `userInfo`):
+
+- `com.francescorapetti.halo.live`, from Halo: the whole state, every time it changes.
+  `{"version": 1, "accent": "#f2a93b", "items": [...], "notice": {...}}`. An item has an `id`, an
+  SF Symbol (`symbol`, with a `tint`), a `label` for the island, a `title`, a `caption`, a `text`
+  where `{time}` is the counting time, a `short` time (`1 h 12`), `since` or `until` (milliseconds
+  since 1970) for a time that counts, a `progress` from 0 to 1, `paused`, `done`, `urgent`, `open`,
+  a `photo` or a `preview` (base64) and its `buttons` (`action`, `label`, `symbol`, `style`:
+  `primary`, `plain`, `red` or `green`, `enabled`). The `notice` (`id`, `symbol`, `title`, `text`)
+  grows the island for a moment, once for each `id`. An empty `items` hides the widget. With
+  `"ask": true` (Halo started after the bar) the bar answers with a hello.
+- `io.github.francesco-rapetti.rustybar.halo`, from the bar: `{"type": "hello", "version": 1}` when
+  it starts (Halo answers with its state), `{"type": "bye"}` when it quits, and
+  `{"type": "action", "item": "<id>", "action": "<action>"}` for a button (`show` for Open Halo).
+
+When Halo quits, what it showed goes. Any app can post these notifications, so Halo takes a
+button only for a thing it has live, and an intercom's Open only while it rings.
+
+With the made-up data `rustybar msg trigger halo state=` picks one of the states in
+[examples/mock/halo.json](examples/mock/halo.json): `print`, `ring`, `call`, `door`, `payslips`,
+`done` or `none`.
 
 ### Docker
 
