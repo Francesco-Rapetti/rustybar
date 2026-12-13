@@ -646,6 +646,14 @@ impl Halo {
     }
 }
 
+/// `<id>:<action>` of a button back in two. Both can have colons (`citofono:<id>` with `apri`, `casa:<id>` with
+/// `tasto:pausa`), so the id is the longest of the things shown that `rest` starts with, then a colon.
+fn split_do<'a, 'b>(ids: impl Iterator<Item = &'b str>, rest: &'a str) -> Option<(&'a str, &'a str)> {
+    ids.filter(|id| rest.len() > id.len() && rest.starts_with(id) && rest.as_bytes()[id.len()] == b':')
+        .max_by_key(|id| id.len())
+        .map(|id| (&rest[..id.len()], &rest[id.len() + 1..]))
+}
+
 /// A button of a card: a pill in its style, `wide` to share the row with the others.
 fn button(rx: &Rx, item: &Item, b: &Button, wide: bool) -> Node {
     let th = rx.theme;
@@ -791,8 +799,8 @@ impl Widget for Halo {
                 }
             }
             "do" => {
-                let Some((id, action)) = rest.split_once(':') else { return };
-                if self.mock.is_none() && self.item(id).is_some() {
+                let Some((id, action)) = split_do(self.state.items.iter().map(|i| i.id.as_str()), rest) else { return };
+                if self.mock.is_none() {
                     post(serde_json::json!({ "type": "action", "item": id, "action": action }));
                 }
             }
@@ -842,6 +850,22 @@ mod tests {
 
     fn item(json: &str) -> Item {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn splits_a_button_back() {
+        fn split(rest: &str) -> Option<(&str, &str)> {
+            let ids = ["prova", "citofono:6efa03", "casa:camera.robot", "buste:riserva:12", "buste:riserva:1"];
+            split_do(ids.into_iter(), rest)
+        }
+        assert_eq!(split("prova:ok"), Some(("prova", "ok")));
+        assert_eq!(split("citofono:6efa03:apri"), Some(("citofono:6efa03", "apri")), "the intercom's ids have a colon");
+        assert_eq!(split("casa:camera.robot:tasto:pausa"), Some(("casa:camera.robot", "tasto:pausa")), "and so do Casa's actions");
+        assert_eq!(split("buste:riserva:12:apri"), Some(("buste:riserva:12", "apri")), "the longest id wins");
+        assert_eq!(split("buste:riserva:1:apri"), Some(("buste:riserva:1", "apri")));
+        assert_eq!(split("citofono:altro:apri"), None, "only a thing shown");
+        assert_eq!(split("prova"), None);
+        assert_eq!(split("prova:"), Some(("prova", "")));
     }
 
     #[test]

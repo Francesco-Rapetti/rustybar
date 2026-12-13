@@ -1646,6 +1646,10 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   premuti col mouse. Dal 13/12/2026 lo stile di tasto `small` va in una riga sua sopra gli altri,
   centrata: è «Silenzia» del citofono (scelta A dell'utente, piccolo sopra i tre tasti grandi), che
   da silenziato è spento e toglie `urgent` e `open` allo squillo.
+  Il 13/12/2026 i tasti non mandavano niente: il clic dà `do:<id>:<azione>` e si divideva al primo
+  «:», ma gli id di Halo ne hanno (`citofono:<id>`) e anche le azioni di Casa (`tasto:pausa`); ora
+  `split_do` prende l'id più lungo tra le cose mostrate (prova `splits_a_button_back`). «Prova» non
+  lo mostrava: il suo id non ha «:», e il ritorno era stato provato mandando l'azione a mano.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
