@@ -125,7 +125,7 @@ pub struct Button {
     pub action: String,
     pub label: String,
     pub symbol: String,
-    /// `primary` (the accent), `plain`, `red`, `green`.
+    /// `primary` (the accent), `plain`, `red`, `green`; `small`, a small one over the others (the intercom's Silence).
     pub style: String,
     pub enabled: bool,
 }
@@ -630,38 +630,47 @@ impl Halo {
         if let Some(f) = fraction(item, now) {
             column.push(Node::new(Kind::Progress { value: f, color: if item.paused { th.overlay } else { th.primary }, track: th.surface }).height(4.0).key("progress"));
         }
-        if !item.buttons.is_empty() {
-            // Under a photo (the intercom), as wide as it, side by side
+        // The small ones over the others, centred (the intercom's Silence); the others under a photo as wide as it,
+        // side by side
+        let (small, big): (Vec<&Button>, Vec<&Button>) = item.buttons.iter().partition(|b| b.style == "small");
+        if !small.is_empty() {
+            let row = small.into_iter().map(|b| button(rx, item, b, false)).collect();
+            column.push(Node::row(row).gap(8.0).justify(Justify::Center).key("small"));
+        }
+        if !big.is_empty() {
             let wide = item.open || self.pictures.get(&item.id).is_some_and(|(p, _)| p.is_some());
-            let buttons: Vec<Node> = item
-                .buttons
-                .iter()
-                .map(|b| {
-                    let (back, fore) = match b.style.as_str() {
-                        "red" => (th.red, crate::ui::ink(th.red)),
-                        "green" => (th.green, crate::ui::ink(th.green)),
-                        "plain" => (th.surface, th.text),
-                        _ => (th.primary, th.on_primary),
-                    };
-                    let mut children = Vec::new();
-                    if !b.symbol.is_empty() {
-                        children.push(Node::symbol(&b.symbol, 12.0, Weight::Bold, fore).key("s"));
-                    }
-                    children.push(Node::text(&b.label, th.font_with(Weight::Semibold, th.font_size), fore).key("l"));
-                    let mut node = Node::row(children).gap(5.0).height(30.0).padding(0.0, 14.0, 0.0, 14.0).justify(Justify::Center).align(Align::Center).radius(15.0).background(back).key(format!("b:{}", b.action));
-                    if wide {
-                        node = node.grow();
-                    }
-                    if b.enabled {
-                        node.click(rx.action(&format!("do:{}:{}", item.id, b.action))).hover(back.faded(0.8))
-                    } else {
-                        node.opacity(0.4)
-                    }
-                })
-                .collect();
-            column.push(Node::row(buttons).gap(8.0).key("buttons"));
+            let row = big.into_iter().map(|b| button(rx, item, b, wide)).collect();
+            column.push(Node::row(row).gap(8.0).key("buttons"));
         }
         Node::column(column).gap(10.0).key(format!("card:{}", item.id))
+    }
+}
+
+/// A button of a card: a pill in its style, `wide` to share the row with the others.
+fn button(rx: &Rx, item: &Item, b: &Button, wide: bool) -> Node {
+    let th = rx.theme;
+    let small = b.style == "small";
+    let (back, fore) = match b.style.as_str() {
+        "red" => (th.red, crate::ui::ink(th.red)),
+        "green" => (th.green, crate::ui::ink(th.green)),
+        "plain" | "small" => (th.surface, th.text),
+        _ => (th.primary, th.on_primary),
+    };
+    let (height, size) = if small { (26.0, th.font_size - 1.0) } else { (30.0, th.font_size) };
+    let mut children = Vec::new();
+    if !b.symbol.is_empty() {
+        children.push(Node::symbol(&b.symbol, size - 1.0, Weight::Bold, fore).key("s"));
+    }
+    children.push(Node::text(&b.label, th.font_with(Weight::Semibold, size), fore).key("l"));
+    let pad = if small { 12.0 } else { 14.0 };
+    let mut node = Node::row(children).gap(5.0).height(height).padding(0.0, pad, 0.0, pad).justify(Justify::Center).align(Align::Center).radius(height / 2.0).background(back).key(format!("b:{}", b.action));
+    if wide {
+        node = node.grow();
+    }
+    if b.enabled {
+        node.click(rx.action(&format!("do:{}:{}", item.id, b.action))).hover(back.faded(0.8))
+    } else {
+        node.opacity(0.4)
     }
 }
 

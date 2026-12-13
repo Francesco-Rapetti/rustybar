@@ -71,6 +71,74 @@
           "photo_file": "home/camera.png",
           "buttons": [
             {
+              "action": "silence",
+              "label": "Silence",
+              "symbol": "bell.slash.fill",
+              "style": "small"
+            },
+            {
+              "action": "hang_up",
+              "label": "Hang up",
+              "symbol": "phone.down.fill",
+              "style": "red"
+            },
+            {
+              "action": "open",
+              "label": "Open",
+              "symbol": "door.left.hand.open",
+              "style": "primary"
+            },
+            {
+              "action": "answer",
+              "label": "Answer",
+              "symbol": "phone.fill",
+              "style": "green"
+            }
+          ]
+        },
+        {
+          "id": "print:1",
+          "symbol": "printer",
+          "label": "Headphone stand",
+          "text": "Layer 120 of 300 · ends at 17:42",
+          "short": "1 h 12",
+          "progress": 0.45,
+          "buttons": [
+            {
+              "action": "pause",
+              "label": "Pause",
+              "symbol": "pause.fill",
+              "style": "primary"
+            }
+          ]
+        }
+      ]
+    },
+    "silenced": {
+      "version": 1,
+      "accent": "#cba6f7",
+      "items": [
+        {
+          "id": "intercom:1",
+          "urgent": false,
+          "open": false,
+          "symbol": "bell.slash.fill",
+          "tint": "subtext",
+          "label": "Intercom",
+          "title": "Someone's at the door",
+          "caption": "Intercom · Entrance",
+          "text": "Silenced · ringing for {time}",
+          "since": 12,
+          "photo_file": "home/camera.png",
+          "buttons": [
+            {
+              "action": "silence",
+              "label": "Silenced",
+              "symbol": "bell.slash.fill",
+              "style": "small",
+              "enabled": false
+            },
+            {
               "action": "hang_up",
               "label": "Hang up",
               "symbol": "phone.down.fill",

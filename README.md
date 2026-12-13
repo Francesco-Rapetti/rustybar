@@ -817,7 +817,7 @@ notification's object (the sandbox drops `userInfo`):
   where `{time}` is the counting time, a `short` time (`1 h 12`), `since` or `until` (milliseconds
   since 1970) for a time that counts, a `progress` from 0 to 1, `paused`, `done`, `urgent`, `open`,
   a `photo` or a `preview` (base64) and its `buttons` (`action`, `label`, `symbol`, `style`:
-  `primary`, `plain`, `red` or `green`, `enabled`). The `notice` (`id`, `symbol`, `title`, `text`)
+  `primary`, `plain`, `red`, `green`, or `small` for a small one over the others, `enabled`). The `notice` (`id`, `symbol`, `title`, `text`)
   grows the island for a moment, once for each `id`. An empty `items` hides the widget. With
   `"ask": true` (Halo started after the bar) the bar answers with a hello.
 - `io.github.francesco-rapetti.rustybar.halo`, from the bar: `{"type": "hello", "version": 1}` when
@@ -828,8 +828,8 @@ When Halo quits, what it showed goes. Any app can post these notifications, so H
 button only for a thing it has live, and an intercom's Open only while it rings.
 
 With the made-up data `rustybar msg trigger halo state=` picks one of the states in
-[examples/mock/halo.json](examples/mock/halo.json): `print`, `ring`, `call`, `door`, `payslips`,
-`done` or `none`.
+[examples/mock/halo.json](examples/mock/halo.json): `print`, `ring`, `silenced`, `call`, `door`,
+`payslips`, `done` or `none`.
 
 ### Docker
 

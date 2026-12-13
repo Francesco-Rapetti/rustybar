@@ -1629,7 +1629,7 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `~/Library/Caches/rustybar/halo/`, tolte quando nessuno le usa più; l'anteprima di una stampa
   sta sotto i 170 pt, la foto del citofono è larga quanto la scheda. Quando Halo si chiude
   (`NSWorkspaceDidTerminateApplicationNotification`) quello che mostrava sparisce. Dati finti:
-  `msg trigger halo state=print|ring|call|door|payslips|done|none`. Provato coi dati finti sulla barra
+  `msg trigger halo state=print|ring|silenced|call|door|payslips|done|none`. Provato coi dati finti sulla barra
   di prova col notch (con un notch finto temporaneo in `display.rs`, tolto: isola a riposo, segno
   nell'isola della musica e del deck, squillo che prende il notch con la scheda aperta da sola,
   porta aperta col conto alla rovescia, avviso di fine, righe sotto il mouse, scheda) e senza
@@ -1643,7 +1643,9 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   quando si chiude una qualsiasi `com.francescorapetti.halo…`. Installata sulla barra vera il
   12/12/2026, con `halo` dopo `deck` nel `center` dei dotfiles (35 MB, 1,6% CPU sulla barra vera
   intera, 0 processi in 30 s). Da provare con l'utente: un notch vero, una stampa vera, i tasti
-  premuti col mouse.
+  premuti col mouse. Dal 13/12/2026 lo stile di tasto `small` va in una riga sua sopra gli altri,
+  centrata: è «Silenzia» del citofono (scelta A dell'utente, piccolo sopra i tre tasti grandi), che
+  da silenziato è spento e toglie `urgent` e `open` allo squillo.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
