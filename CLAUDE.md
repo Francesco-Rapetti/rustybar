@@ -196,9 +196,11 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   AeroSpace lascia sempre `binding`, vuoto se serve (`keep_table`: un dotted diventa
   `binding = {}`). Le tabelle con un commento restano: toml_edit attacca a un `[header]` anche i
   commenti in fondo alla tabella sopra (nei dotfiles le righe `# sticky…` di `service` stanno su
-  `[workspace-to-monitor-force-assignment]`). Provato coi test di `store`, non nella finestra; non
-  sulla barra vera. Imparato: riavviare AeroSpace riporta nel workspace attivo le finestre senza una
-  regola (8 su 14): dirlo all'utente prima. Con le tab native `subscribe --all` dà un cambio di tab
+  `[workspace-to-monitor-force-assignment]`). Provato coi test di `store`, non nella finestra. Sulla
+  barra vera dal 10/12/2026, 19:39 (HEAD `81a09aa`): 23 widget pronti, 33 MB in 2 processi, 0,46%
+  CPU, 0 processi in 30 s; primo frame 188 ms, col carico medio a 92 in quel minuto. Imparato: riavviare
+  AeroSpace riporta nel workspace attivo le finestre senza una regola (8 su 14): dirlo all'utente
+  prima. Con le tab native `subscribe --all` dà un cambio di tab
   come finestra nuova (#2429) e il widget `aerospace` rilegge a ogni evento: da guardare il costo,
   e se una finestra con le tab conta come una sola.
 - Temi: 24 palette in `theme::PRESETS` (Catppuccin ×4, Dracula, Everforest, Gruvbox, Kanagawa,
