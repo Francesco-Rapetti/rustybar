@@ -199,13 +199,16 @@ the time a print has left goes from `home`, the time until a charge is full from
 pill for all its accounts. Then the widgets farthest from their edge give way, one at a time:
 first they switch to their compact form (icons, short times; AeroSpace keeps the icons of the
 focused workspace only), then they move to the popup of a `⋯` pill at the inner end of their
-side, where a click opens each one's popup as in the bar. That order says what matters less, so
+side, where a click opens each one's popup as in the bar. The widgets of `keep` (`claude` by
+default) are the last, wherever they are: compact after all the others, and in the `⋯` popup only
+when they don't fit even by themselves. That order says what matters less, so
 nothing gives way that needn't: when a widget has to give way all the same, those that went
 before it take their bigger form back if the room it leaves is enough (when `claude` goes to one
 pill anyway, `system` shows CPU and GPU again if they fit). They take their place back when
 there's room again. In `[displays]`,
 `compact_on_notch = true` makes every widget compact on screens with a notch, `always_compact` lists
-widgets compact on every screen, and `hide_on_notch` widgets that go in the `⋯` popup there.
+widgets compact on every screen, `keep` those that stay in the bar when the others leave it, and
+`hide_on_notch` widgets that go in the `⋯` popup there.
 
 The `center` group is in the middle of the bar, between the two sides. They share the room it
 leaves them: when one needs more than its half and the other leaves some of its own, the group

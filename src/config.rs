@@ -135,6 +135,10 @@ pub struct DisplayConfig {
     /// accounts. Those before one that had to all the same take
     /// their whole form back if it left them room (see `fit`).
     pub slim_first: Vec<String>,
+    /// Widgets that stay in the bar whatever happens to the others: with no room they turn
+    /// compact after all of them, and go to the popup of the `⋯` pill only when they don't fit
+    /// even by themselves.
+    pub keep: Vec<String>,
     /// From this width in points a screen is "large": Lua widgets can show more there
     /// (`ctx.large`).
     pub large_width: f64,
@@ -147,6 +151,7 @@ impl Default for DisplayConfig {
             hide_on_notch: vec![],
             always_compact: vec![],
             slim_first: vec!["home".into(), "devices".into(), "battery".into(), "audio".into(), "system".into(), "claude".into()],
+            keep: vec!["claude".into()],
             large_width: 3840.0,
         }
     }

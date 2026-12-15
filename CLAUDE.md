@@ -1650,6 +1650,25 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   «:», ma gli id di Halo ne hanno (`citofono:<id>`) e anche le azioni di Casa (`tasto:pausa`); ora
   `split_do` prende l'id più lungo tra le cose mostrate (prova `splits_a_button_back`). «Prova» non
   lo mostrava: il suo id non ha «:», e il ritorno era stato provato mandando l'azione a mano.
+- `claude` sempre nella barra e logo di Home Assistant sparito (l'utente il 15/12/2026: «non si vede
+  più l'icona di home assistant», «vorrei che il widget di claude fosse sempre visibile. È il widget
+  più importante»). `[displays] keep` (default `["claude"]`, nella pagina Barra e in quella del
+  widget, `Sempre nella barra`): in `fit::steps` quei widget diventano compatti dopo tutti gli altri
+  e vanno nella `⋯` per ultimi, solo se non ci stanno neanche da soli; `slim_first` vale come prima
+  (una pill sola prima che gli altri siano compatti). Prima contava solo la distanza dal bordo:
+  `claude` andava nella `⋯` subito dopo `home` e `system`. Il logo: il 13/12 alle 16:51 qualcosa
+  ha svuotato tutta `~/Library/Caches` (ogni cartella lì è nata dopo), con la barra accesa; `home`
+  teneva solo il percorso, e al primo ridisegno dopo `trim_cache` restava il conto senza icona.
+  Ora senza il file c'è la casetta, e al ping (30 s) lo riscarica (`check_logo`); stesso difetto
+  nelle icone di Guitar Pro di `deck` (ora scritte ogni volta che mancano). Imparato: ciò che sta in
+  Caches può sparire con la barra accesa, un percorso tenuto va controllato. Provato coi dati finti
+  sulla barra di prova col notch, quattro margini, `keep` vuoto contro default: prima `claude` nella
+  `⋯` in tutti e quattro, ora mai; 20 MB, 0,14% CPU, 0 processi in 20 s. Dal vero sulla barra di
+  prova: file del logo tolto, tornato in 21 s. Sulla barra vera dal 15/12/2026, 9:39 (HEAD `57e3c33` più
+  solo questo lavoro): primo frame 30 ms, 29 MB in 2 processi, 0,49% CPU, 0 processi in 30 s. Lì
+  (notch, 1800 pt), con un non letto di Mail nella barra, `home` e `system` vanno nella `⋯` e
+  `claude` resta: per l'utente va bene così, `home` non va in `keep`. Da provare: i due controlli
+  nella finestra delle impostazioni (non aperta).
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

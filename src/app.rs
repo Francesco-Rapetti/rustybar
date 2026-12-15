@@ -850,7 +850,8 @@ impl App {
             for (k, &i) in of_side.iter().enumerate() {
                 let rank = if left { k } else { of_side.len() - 1 - k };
                 let slim = self.config.displays.slim_first.iter().position(|n| *n == self.slots[i].name).filter(|_| self.slots[i].failed.is_none());
-                items.push(fit::Item { left, rank, form: self.config_form(&self.slots[i].name, &d), slim });
+                let keep = self.config.displays.keep.iter().any(|n| *n == self.slots[i].name);
+                items.push(fit::Item { left, rank, form: self.config_form(&self.slots[i].name, &d), slim, keep });
                 slots.push(i);
             }
         }

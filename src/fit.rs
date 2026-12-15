@@ -7,7 +7,8 @@
 //! single Claude accounts); then the ones farthest from their edge give way first: they switch to
 //! their compact form one at a time, and when every one is compact they move, one at a time, the
 //! outermost last, to the popup of a `⋯` pill that takes their place (see `App::bar_tree`), so
-//! that every widget stays at hand.
+//! that every widget stays at hand. The widgets of `keep` (`claude`, by default) are the last:
+//! compact after every other one, and in the `⋯` only when they don't fit even by themselves.
 //!
 //! That order says what matters less, not what must give way: once a widget that matters more had
 //! to give way all the same, those before it take their bigger form back if the room it left is
@@ -41,6 +42,8 @@ pub struct Item {
     /// Its place in `slim_first`: it has a slim form, which goes before any widget turns compact,
     /// in this order.
     pub slim: Option<usize>,
+    /// In `keep`: it gives way after all the others, wherever it is.
+    pub keep: bool,
 }
 
 /// The room the sides have, without the margins and the gaps around them.
@@ -101,10 +104,11 @@ impl Eq for Given {}
 
 /// The order in which the widgets of `lane` give way: first those that have one switch to their
 /// slim form, in their order; then all of them to their compact one, then they go, the farthest
-/// from their edge first and, at the same distance, the right side first.
+/// from their edge first and, at the same distance, the right side first; those to keep after the
+/// others, each time.
 fn steps(items: &[Item], lane: impl Fn(&Item) -> bool) -> Vec<Step> {
     let mut order: Vec<usize> = (0..items.len()).filter(|&i| lane(&items[i])).collect();
-    order.sort_by_key(|&i| (std::cmp::Reverse(items[i].rank), items[i].left));
+    order.sort_by_key(|&i| (items[i].keep, std::cmp::Reverse(items[i].rank), items[i].left));
     let mut slim: Vec<usize> = order.iter().copied().filter(|&i| items[i].slim.is_some() && items[i].form == Form::Full).collect();
     slim.sort_by_key(|&i| items[i].slim);
     let slim = slim.into_iter().map(|item| Step { item, form: Form::Slim });
@@ -206,7 +210,7 @@ mod tests {
             .map(|&(left, _, slim, _)| {
                 let k = &mut seen[left as usize];
                 *k += 1;
-                Item { left, rank: if left { *k - 1 } else { rights - *k }, form: Full, slim: slim.map(|s| s.0) }
+                Item { left, rank: if left { *k - 1 } else { rights - *k }, form: Full, slim: slim.map(|s| s.0), keep: false }
             })
             .collect();
         let widths: Vec<(bool, f64, Option<(usize, f64)>, f64)> = widgets.to_vec();
@@ -284,6 +288,26 @@ mod tests {
         items[4].form = Compact;
         let (levels, forms) = fit(&items, Room::Shared(2000.0), &[], measure);
         assert_eq!((levels, forms), (vec![at(0)], vec![Full, Full, Full, Full, Compact, Full]));
+    }
+
+    #[test]
+    fn what_is_kept_goes_last() {
+        // home, claude (kept), audio, clock, right of the notch
+        let widgets = [(false, 50.0, None, 30.0), (false, 300.0, Some((0, 140.0)), 140.0), (false, 200.0, None, 60.0), (false, 120.0, None, 60.0)];
+        let (mut items, measure) = bar_slim(&widgets);
+        let fitted = |items: &[Item], right: f64| fit(items, Room::Split { left: 100.0, right }, &[], measure.clone()).1;
+        // Without it, claude goes to the `⋯`, farther from the edge than audio and the clock, and
+        // the room it leaves is even enough for home to be whole
+        assert_eq!(fitted(&items, 200.0), vec![Full, Hidden, Compact, Compact]);
+        items[1].keep = true;
+        // Its slim form still comes in the order of `slim_first`, before the others are compact
+        assert_eq!(fitted(&items, 510.0), vec![Full, Slim, Full, Full]);
+        // Then the others turn compact before it, and go while it stays
+        assert_eq!(fitted(&items, 290.0), vec![Compact, Slim, Compact, Compact]);
+        assert_eq!(fitted(&items, 200.0), vec![Hidden, Compact, Hidden, Compact]);
+        assert_eq!(fitted(&items, 140.0), vec![Hidden, Compact, Hidden, Hidden]);
+        // Not even by itself: it goes too, and the others take the room it leaves
+        assert_eq!(fitted(&items, 130.0), vec![Compact, Hidden, Hidden, Compact]);
     }
 
     #[test]

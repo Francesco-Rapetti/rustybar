@@ -144,11 +144,12 @@ pub fn bar(f: &mut Form) {
     f.toggle_at(t("Tutto compatto col notch", "All compact with a notch"), Some(t("Sugli schermi col notch ogni widget usa la forma compatta, anche se c'è spazio", "On screens with a notch every widget draws its compact form, even with room")), &rb("displays.compact_on_notch"), d.displays.compact_on_notch);
     f.tokens_at(t("Sempre compatti", "Always compact"), Some(t("Widget compatti su ogni schermo", "Widgets compact on every screen")), &rb("displays.always_compact"), t("nessuno", "none"));
     f.tokens_or_at(t("Snelliti per primi", "Slim first"), Some(t("Senza spazio, prima che un widget diventi compatto, in quest'ordine: home senza il tempo che manca alla stampa, devices e battery senza il tempo di carica, audio senza gli slider del volume, system con la sola memoria, claude in una pillola", "With no room, before any widget turns compact, in this order: home without the time the print has left, devices and battery without the time to full, audio without its volume sliders, system with the memory alone, claude in one pill")), &rb("displays.slim_first"), &d.displays.slim_first, t("nessuno", "none"));
+    f.tokens_or_at(t("Sempre nella barra", "Always in the bar"), Some(t("Senza spazio diventano compatti dopo tutti gli altri, e nel popup della pillola ⋯ vanno prima gli altri", "With no room they turn compact after all the others, and the others go in the popup of the ⋯ pill before them")), &rb("displays.keep"), &d.displays.keep, t("nessuno", "none"));
     f.tokens_at(t("Nel ⋯ col notch", "In the ⋯ with a notch"), Some(t("Widget che sugli schermi col notch vanno nel popup della pillola ⋯, anche se c'è spazio", "Widgets that go in the popup of the ⋯ pill on screens with a notch, even with room")), &rb("displays.hide_on_notch"), t("nessuno", "none"));
     f.number_at(t("Schermo grande da", "Large screen from"), Some(t("Da questa larghezza in punti uno schermo è grande: i widget Lua possono mostrare di più (ctx.large)", "From this width in points a screen is large: Lua widgets can show more (ctx.large)")), &rb("displays.large_width"), d.displays.large_width, Num::new(800.0, 10000.0, 10.0, 0));
     f.footer(t(
-        "Quando i due lati non ci stanno, prima si snelliscono i widget della lista, poi i widget più lontani dal bordo diventano compatti e passano nel popup di una pillola ⋯, finché non torna lo spazio. Quando un widget deve cedere comunque, quelli che hanno ceduto prima di lui tornano interi se lo spazio che lascia basta.",
-        "When the two sides don't fit, the widgets of the slim list go slim first, then the widgets farthest from their edge switch to their compact form and move to the popup of a ⋯ pill, until there's room again. When a widget has to give way all the same, those that gave way before it take their whole form back if the room it leaves is enough.",
+        "Quando i due lati non ci stanno, prima si snelliscono i widget della lista, poi i widget più lontani dal bordo diventano compatti e passano nel popup di una pillola ⋯, finché non torna lo spazio; quelli sempre nella barra per ultimi. Quando un widget deve cedere comunque, quelli che hanno ceduto prima di lui tornano interi se lo spazio che lascia basta.",
+        "When the two sides don't fit, the widgets of the slim list go slim first, then the widgets farthest from their edge switch to their compact form and move to the popup of a ⋯ pill, until there's room again; those always in the bar come last. When a widget has to give way all the same, those that gave way before it take their whole form back if the room it leaves is enough.",
     ));
 }
 
@@ -496,6 +497,9 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
         move |v| move_to(&n, &v),
     );
     member(f, t("Sempre compatto", "Always compact"), Some(t("La forma corta su ogni schermo, anche se c'è spazio", "The short form on every screen, even with room")), &rb("displays.always_compact"), name);
+    let keep = Config::default().displays.keep;
+    let keep: Vec<&str> = keep.iter().map(String::as_str).collect();
+    member_or(f, t("Sempre nella barra", "Always in the bar"), Some(t("Senza spazio nella pillola ⋯ vanno prima gli altri", "With no room the others go in the ⋯ pill before it")), &rb("displays.keep"), name, &keep);
     member(f, t("Nel ⋯ col notch", "In the ⋯ with a notch"), Some(t("Sugli schermi col notch va nel popup della pillola ⋯", "On screens with a notch it goes in the popup of the ⋯ pill")), &rb("displays.hide_on_notch"), name);
 
     let known: &[&str] = match kind.as_str() {
