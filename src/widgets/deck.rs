@@ -215,8 +215,6 @@ thread_local! {
     /// What goes on in an app behind, for the music's island (see `island_mark`), with the
     /// generation of the deck that says it.
     static MARK: RefCell<Option<(u64, Mark)>> = const { RefCell::new(None) };
-    /// Guitar Pro's icons written to the cache in this process.
-    static WRITTEN: RefCell<HashSet<&'static str>> = RefCell::new(HashSet::new());
 }
 
 /// The deck shows its app in the island: `now_playing` leaves it the notch, unless a call goes on.
@@ -1765,8 +1763,9 @@ fn icon_svg(parts: &[P]) -> String {
     out
 }
 
-/// The file of Guitar Pro's icon `name`, written to the cache the first time it's asked for in
-/// this process. Its name has a hash of its drawing: an image is drawn once for its path.
+/// The file of Guitar Pro's icon `name`, written to the cache when it isn't there: the first time,
+/// and after something emptied the caches folder while the bar runs. Its name has a hash of its
+/// drawing: an image is drawn once for its path.
 fn icon(name: &str) -> Option<String> {
     let (key, parts) = ICONS.iter().find(|(n, _)| *n == name)?;
     let svg = icon_svg(parts);
@@ -1775,8 +1774,7 @@ fn icon(name: &str) -> Option<String> {
     svg.hash(&mut hasher);
     let dir = crate::config::home().join("Library/Caches/rustybar/deck-icons");
     let path = dir.join(format!("{key}-{:08x}.svg", hasher.finish() as u32));
-    let fresh = WRITTEN.with_borrow_mut(|w| w.insert(*key));
-    if fresh && !path.exists() {
+    if !path.exists() {
         let _ = std::fs::create_dir_all(&dir);
         if std::fs::write(&path, svg).is_err() {
             return None;

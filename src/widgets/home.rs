@@ -4,7 +4,8 @@
 //!   switches, fans, the climate in any mode but off, the vacuum while it cleans), gray and without
 //!   the count while Home Assistant can't be reached. The logo is the server's own mask icon
 //!   (`/static/icons/mask-icon.svg`), saved once in `~/Library/Caches/rustybar`: it's a trademark,
-//!   so it isn't in the repo, and until then there's a house. While the 3D printer prints, a pill on
+//!   so it isn't in the repo, and until then there's a house; saved again if something empties the
+//!   caches folder while the bar runs. While the 3D printer prints, a pill on
 //!   its left has a 3D printer (`printer3d.fill`, drawn in `gfx`), the progress and, where the bar
 //!   has room (not slim, see `slim_first`), how long is left (`1 h 20 min`); yellow while paused. A
 //!   click on it opens the printer's own popup, one on the logo the dashboard.
@@ -60,7 +61,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -697,6 +698,17 @@ impl Home {
                 }
             })
         });
+        self.check_logo(cx);
+    }
+
+    /// The logo again when its file is gone: something emptied the caches folder while the bar
+    /// runs, and the next drawing of the logo would find nothing. Until it's back, a house.
+    fn check_logo(&mut self, cx: &mut Cx) {
+        if self.logo.as_ref().is_some_and(|path| !Path::new(path).exists()) {
+            self.logo = None;
+            cx.redraw();
+            self.fetch_logo(cx);
+        }
     }
 
     /// The server's logo, once.
@@ -1477,7 +1489,7 @@ impl Widget for Home {
         let th = rx.theme;
         let online = self.is_online();
         let brand = Rgba::parse("#18bcf2").unwrap_or(th.primary);
-        let icon = match &self.logo {
+        let icon = match self.logo.as_ref().filter(|path| Path::new(path).exists()) {
             Some(path) => Node::image(path, 0.0, 15.0, Some(if online { brand } else { th.overlay })),
             None => Node::symbol("house.fill", th.icon_size, Weight::Semibold, if online { th.text } else { th.overlay }),
         };
