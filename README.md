@@ -34,7 +34,7 @@ processes a minute.
 | `events` | Today's next event from the Mac's calendars: its time, colored as it gets close, the title and a countdown | A dashboard: the next event (or the one going on, with how much of it is gone) with its calendar, place, guests who accepted and Join for its Google Meet call; the all-day events; then the whole day in the colors of its calendars, with a line at the time it is now. A click joins the call or shows the event in Calendar |
 | `notifications` | Two counts: new RustyBar crash reports (green) and Homebrew updates (red). Each app of its `apps` is a widget of its own before it, with what the app notifies, as `slack` (see [Slack and Teams](#slack-and-teams)); an entry that is no app's name stays here as a Dock badge | The crash reports and badged apps to open, or to dismiss with their ✕ or all at once (a badge comes back when it goes up), the packages to update one by one or all at once |
 | `home` | [Home Assistant](https://www.home-assistant.io): its logo with how many devices are on, and the 3D printer's progress and time left while it prints, in a pill that opens all about the printer | A dashboard of tiles: lights and plugs (with brightness), blinds, climate (modes and − target +), vacuum, the 3D printer, scripts and scenes as chips |
-| `claude` | How much of the Claude plan each account has used: the 5-hour session and the week, as numbers and drawn on the pill in the account's color, the session along its bottom and the week, fainter, along its top (`usage` picks `veil`, `solid` or `mark` as for `audio`, or `none`; `bars = "session"` draws the session alone, over all of the pill; `numbers = false` leaves the spark and the reset time). After the numbers, what Claude Code is doing: a ring that turns with how many sessions are working and a yellow hand with how many wait for you (a question, a permission, or a turn of the Claude app that ended asking you to choose, until you see it), while the pill's edge pulses yellow; when one starts to wait the pill grows for a moment with its name (`sessions = false` and `session_notice = false` turn them off) | For each account its plan and two tiles, the session and the week, with a bar, when they reset and how long until then; how old the numbers are, ↻ to read them again, its sessions at work, each working or waiting for you, a click opening it in its app; log in and log out; the usage page on claude.ai |
+| `claude` | How much of the Claude plan each account has used: the 5-hour session and the week, as numbers and drawn on the pill in the account's color, the session along its bottom and the week, fainter, along its top (`usage` picks `veil`, `solid` or `mark` as for `audio`, or `none`; `bars = "session"` draws the session alone, over all of the pill; `numbers = false` leaves the spark and the reset time). After the numbers, what Claude Code is doing: a ring that turns with how many sessions are working and a yellow hand with how many wait for you (a question, a permission, or a turn of the Claude app that ended asking you to choose, until you see it), while the pill's edge pulses yellow, and a blue dot with how many finished a turn you haven't seen yet, those with the blue dot in the Claude app; when one starts to wait the pill grows for a moment with its name (`sessions = false` and `session_notice = false` turn them off) | For each account its plan and two tiles, the session and the week, with a bar, when they reset and how long until then; how old the numbers are, ↻ to read them again, its sessions, each working, waiting for you or still to be seen, a click opening it in its app; log in and log out; the usage page on claude.ai |
 | `docker` | How many containers run, red when one is unhealthy; hidden while Docker is off | A dashboard: the engine and what the containers use; every container, by Compose project, with its state, CPU, memory, image, ports (links to localhost) and uptime, and buttons to start, stop, restart and remove it (a project's at once too); disk usage of images, containers, volumes and build cache, unused networks and a system prune, each cleaned up only after saying what it would remove; Docker Desktop |
 
 Each widget with its popup, on made-up data (see below):
@@ -46,7 +46,7 @@ Each widget with its popup, on made-up data (see below):
 </tr>
 <tr>
 <td align="center" valign="top"><img src="docs/screenshots/system.png" width="376" alt="CPU and GPU with a graph of the last minute, memory, the disks and the apps that use the most CPU"><br><code>system</code></td>
-<td align="center" valign="top"><img src="docs/screenshots/claude.png" width="440" alt="Three Claude accounts, each with its session and weekly usage and when they reset"><br><code>claude</code></td>
+<td align="center" valign="top"><img src="docs/screenshots/claude.png" width="440" alt="Three Claude accounts, each with its sessions, its session and weekly usage and when they reset"><br><code>claude</code></td>
 </tr>
 <tr>
 <td align="center" valign="top"><img src="docs/screenshots/network.png" width="392" alt="The Wi-Fi networks to join and Ethernet, then the connection with its signal, download and upload graphs and the VPN, and the details open: the link and the addresses"><br><code>network</code></td>
@@ -296,13 +296,19 @@ The pills also tell what Claude Code is doing, from the file each of its session
 config dir (`sessions/<pid>.json`), read when it changes: a ring that turns with how many sessions
 are working, a yellow hand with how many wait for you (a question, a permission) while the edge of
 the pill pulses, and the pill grows for a moment with the name of the one that just started to
-wait. A session of the Claude app whose turn ended asking you to choose waits too, as long as the
-app shows it with a yellow dot: until you see that turn (one that ends while the session is on
-screen is seen already). The app tells the first in its own record of the session, in its data
-folder, the second in its localStorage, both read while the session is idle. In the popup a click on a session brings it to the front: the copy of the Claude
-app that runs it (with one copy for each account, the one of its account), opened on it, or the
-terminal it runs in. `sessions = false` leaves the usage alone, `session_notice = false` only the
-signs.
+wait.
+
+A session of the Claude app that finishes a turn while it isn't on screen has a dot in the app's
+sidebar until you open it, and the pill counts it too: a blue dot with how many have finished, and
+the yellow hand for those whose turn ended asking you to choose, as their dot is yellow there. The
+app keeps the list in its localStorage, and what each turn came to in its own record of the
+session, both in its data folder: they're read when they change, as long as that copy of the app
+is open. The app writes the list after a few seconds, or more when it's busy. A turn that failed
+(a red dot there) isn't counted, nor is a session of the cloud or of a terminal.
+
+In the popup a click on a session brings it to the front: the copy of the Claude app that runs it
+(with one copy for each account, the one of its account), opened on it, or the terminal it runs
+in. `sessions = false` leaves the usage alone, `session_notice = false` only the signs.
 
 With more than one account, each has its own pill and popup; when the bar has no room for them
 (after the volume sliders and the CPU and GPU of `system`, see `slim_first`) one pill shows the account whose usage went up last

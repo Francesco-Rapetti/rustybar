@@ -34,14 +34,17 @@
 //!   (on the single pill, of all of them). After the numbers a ring that turns while a session
 //!   works, in the account's color, with how many do; and a yellow hand with how many wait for
 //!   the user (a question, a permission, or, in the Claude app, a turn that ended asking to
-//!   choose, until the user sees it), while a yellow line along the pill's edge fades and comes back. When one starts to
+//!   choose, until the user sees it), while a yellow line along the pill's edge fades and comes
+//!   back; and a blue dot with how many have finished a turn the user hasn't seen yet, those with
+//!   the blue dot in the sidebar of the Claude app. When one starts to
 //!   wait the pill grows by itself for a moment (`session_notice`) with its name, what it waits
 //!   for and the spark of its account (the pill of that account alone, when each has its own).
-//!   In the popup, under each account, its sessions at work: name, folder, and whether it works
-//!   or waits; a click brings one to the front, in the copy of the Claude app that runs it,
-//!   opened on it (or in its terminal). From the file each session keeps in its config dir, and
-//!   the Claude app's record of it and its list of the turns not seen (see `sessions`): on
-//!   events, nothing read on a timer.
+//!   In the popup, under each account, its sessions: name, folder, and whether it works, waits or
+//!   is to be seen (of these the latest few, and how many more); a click brings one to the front,
+//!   in the copy of the Claude app that runs it, opened on it (or in its terminal), and one opened
+//!   here is seen at once. From the file each session at work keeps in its config dir, and the
+//!   Claude app's list of the turns not seen and its record of each (see `sessions`): on events,
+//!   nothing read on a timer.
 //! - Data: Claude Code itself, the only way to these numbers: `claude auth status --json` and
 //!   `claude -p` answering the `get_usage` control request (the data of `/usage`) without sending
 //!   a message, so without using the plan; Claude Code renews an expired login by itself and asks
@@ -49,6 +52,7 @@
 //!   ↻, and when the popup opens if the numbers are more than a minute old. Nothing of the account's
 //!   setup is loaded (CLAUDE.md, MCP servers, plugins, hooks) and no session is saved.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -138,7 +142,7 @@ struct Mock {
     accounts: Vec<Setup>,
     data: Vec<Account>,
     latest: Option<usize>,
-    /// The sessions at work of each account.
+    /// The sessions of each account.
     sessions: Vec<Vec<Session>>,
 }
 
@@ -159,6 +163,17 @@ fn defaults() -> Option<Retained<NSUserDefaults>> {
 
 /// The defaults key of the account whose numbers went up last, by `Setup::id`.
 const LATEST: &str = "claude.latest";
+
+/// The defaults key, followed by `Setup::id`, of the data folder of the copy of the Claude app
+/// that runs the account's sessions: without it, after a restart the turns not seen yet would
+/// only show once one of them runs.
+const APP: &str = "claude.app.";
+
+/// How many of the turns to be seen the popup lists for each account, the latest.
+const DONE_ROWS: usize = 5;
+/// A session opened from the popup is taken as seen for this long: the app takes a while to write
+/// that it is, and if it doesn't (it wasn't opened after all) it shows again.
+const OPENED: Duration = Duration::from_secs(90);
 
 /// Whether the account was used between two readings: the session or the week went up, or one
 /// started (a window starts with a message, so it has no reset before, and a later one after it
@@ -394,8 +409,13 @@ pub struct Claude {
     warning: f64,
     critical: f64,
     mock: bool,
-    /// The sessions at work of each account, as `sessions::watch` last said (`sessions`).
+    /// The sessions of each account, at work, waiting or to be seen, as `sessions::watch` last
+    /// said (`sessions`).
     sessions: Vec<Vec<Session>>,
+    /// The sessions to be seen opened from the popup, and when (see `OPENED`).
+    opened: HashMap<String, Instant>,
+    /// The data folder of each account's copy of the Claude app, as in the defaults (`APP`).
+    apps: Vec<Option<PathBuf>>,
     show_sessions: bool,
     /// The pill grows when a session starts to wait (`session_notice`).
     session_notice: bool,
@@ -462,6 +482,8 @@ impl Claude {
             warning: options.f64("warning").unwrap_or(75.0),
             critical: options.f64("critical").unwrap_or(90.0),
             sessions: (0..n).map(|i| mock.as_ref().and_then(|m| m.sessions.get(i).cloned()).unwrap_or_default()).collect(),
+            opened: HashMap::new(),
+            apps: Vec::new(),
             show_sessions: options.bool("sessions").unwrap_or(true),
             session_notice: options.bool("session_notice").unwrap_or(true),
             asked: None,
@@ -471,14 +493,17 @@ impl Claude {
         }
     }
 
-    /// The sessions at work changed: `lists` has them, an account each. One that wasn't waiting
-    /// and is now grows the pill, unless it's the first reading.
+    /// The sessions changed: `lists` has them, an account each. One that wasn't waiting and is now
+    /// grows the pill, unless it's the first reading.
     fn took(&mut self, mut lists: Vec<Vec<Session>>, cx: &mut Cx) {
         lists.resize(self.accounts.len(), Vec::new());
-        let was: Vec<i32> = self.sessions.iter().flatten().filter(|s| s.waiting.is_some()).map(|s| s.pid).collect();
-        let news = lists.iter().enumerate().flat_map(|(i, list)| list.iter().map(move |s| (i, s))).find(|(_, s)| s.waiting.is_some() && !was.contains(&s.pid)).map(|(i, s)| (i, s.clone()));
+        let was: Vec<String> = self.sessions.iter().flatten().filter(|s| s.waiting.is_some()).map(Session::id).collect();
+        let news = lists.iter().enumerate().flat_map(|(i, list)| list.iter().map(move |s| (i, s))).find(|(_, s)| s.waiting.is_some() && !was.contains(&s.id())).map(|(i, s)| (i, s.clone()));
         let first = !std::mem::replace(&mut self.listed, true);
         self.sessions = lists;
+        // Seen, as the app says too now, or at work again: its next turn is another one
+        let sessions = &self.sessions;
+        self.opened.retain(|id, _| sessions.iter().flatten().any(|s| s.done && s.id() == *id));
         if let Some(asked) = news.filter(|_| !first && self.session_notice) {
             self.asked = Some(asked);
             cx.notice();
@@ -486,23 +511,43 @@ impl Claude {
         cx.redraw();
     }
 
-    /// The sessions a pill tells of: those of account `i`, or of all of them on the single pill.
-    fn at_work(&self, i: Option<usize>) -> Vec<&Session> {
+    /// The data folders of the accounts' copies of the Claude app, kept in the defaults for the
+    /// next start.
+    fn keep_apps(&mut self, apps: Vec<Option<PathBuf>>) {
+        if let Some(d) = defaults() {
+            for (i, app) in apps.iter().enumerate().filter(|(i, app)| app.is_some() && self.apps.get(*i) != Some(*app)) {
+                let (path, key) = (app.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), format!("{APP}{}", self.accounts[i].id()));
+                unsafe { d.setObject_forKey(Some(&NSString::from_str(&path)), &NSString::from_str(&key)) };
+            }
+        }
+        self.apps = apps;
+    }
+
+    /// The sessions a pill tells of: those of account `i`, or of all of them on the single pill;
+    /// not those to be seen just opened from the popup.
+    fn told(&self, i: Option<usize>) -> Vec<&Session> {
         if !self.show_sessions {
             return Vec::new();
         }
-        match i {
-            Some(i) => self.sessions[i].iter().collect(),
-            None => self.sessions.iter().flatten().collect(),
-        }
+        let lists = match i {
+            Some(i) => &self.sessions[i..=i],
+            None => &self.sessions[..],
+        };
+        lists.iter().flatten().filter(|s| !s.done || self.opened.get(&s.id()).is_none_or(|at| at.elapsed() > OPENED)).collect()
     }
 
-    /// After a pill's numbers: a ring that turns with how many sessions work, in `color`, and a
-    /// yellow hand with how many wait for the user; all in `ink` over a fill.
+    /// The color of what's to be seen, that of the Claude app's dot.
+    fn blue(rx: &Rx) -> Rgba {
+        rx.theme.color("blue").unwrap_or(rx.theme.primary)
+    }
+
+    /// After a pill's numbers: a ring that turns with how many sessions work, in `color`, a yellow
+    /// hand with how many wait for the user, and a blue dot with how many have finished a turn
+    /// they haven't seen; all in `ink` over a fill.
     fn activity(&self, rx: &Rx, sessions: &[&Session], color: Rgba, ink: Option<Rgba>) -> Option<Node> {
         let th = rx.theme;
         let waiting = sessions.iter().filter(|s| s.waiting.is_some()).count();
-        let working = sessions.len() - waiting;
+        let (working, done) = (sessions.iter().filter(|s| s.working()).count(), sessions.iter().filter(|s| s.done).count());
         let font = th.font_with(Weight::Semibold, th.font_size - 1.0);
         let mut signs = Vec::new();
         if working > 0 {
@@ -512,39 +557,52 @@ impl Claude {
         if waiting > 0 {
             let yellow = ink.unwrap_or(th.yellow);
             signs.push(Node::symbol("hand.raised.fill", 11.0, Weight::Bold, yellow).key("hand"));
-            signs.push(Node::text(waiting.to_string(), font, yellow).key("waiting"));
+            signs.push(Node::text(waiting.to_string(), font.clone(), yellow).key("waiting"));
+        }
+        if done > 0 {
+            let blue = ink.unwrap_or(Self::blue(rx));
+            // The ring and the hand have room around them in their own square, the dot hasn't
+            let dot = Node::row(vec![]).size(8.0, 8.0).radius(4.0).background(blue).key("dot");
+            signs.push(Node::row(vec![dot]).align(Align::Center).padding(0.0, 0.0, 0.0, if signs.is_empty() { 0.0 } else { 3.0 }).key("unread"));
+            signs.push(Node::text(done.to_string(), font, blue).key("done"));
         }
         (!signs.is_empty()).then(|| Node::row(signs).gap(3.0).align(Align::Center).padding(0.0, 0.0, 0.0, 2.0).key("sessions"))
     }
 
-    /// The sessions at work of account `i` in its part of the popup: a ring or a hand, the name,
-    /// the folder when it's not the name, and whether it works or waits.
+    /// The sessions of account `i` in its part of the popup: a ring, a hand or a dot, the name, the
+    /// folder when it's not the name, and whether it works, waits or is to be seen; of the last,
+    /// the latest few and how many more.
     fn session_rows(&self, rx: &Rx, i: usize) -> Option<Node> {
         let th = rx.theme;
         let small = th.small_font();
-        let rows: Vec<Node> = self
-            .at_work(Some(i))
-            .into_iter()
+        let sessions = self.told(Some(i));
+        let more = sessions.iter().filter(|s| s.done).count().saturating_sub(DONE_ROWS);
+        let badge = |sign: Option<Node>| Node::row(sign.map(|s| s.key("sign")).into_iter().collect()).width(26.0).justify(Justify::Center).align(Align::Center).key("badge");
+        let mut rows: Vec<Node> = sessions[..sessions.len() - more]
+            .iter()
             .enumerate()
             .map(|(n, s)| {
-                let sign = match &s.waiting {
-                    Some(_) => Node::symbol("hand.raised.fill", 11.0, Weight::Bold, th.yellow),
-                    None => Node::new(Kind::Spinner { color: self.color(rx, i) }).size(12.0, 12.0),
+                let (sign, state, color) = if s.waiting.is_some() {
+                    (Node::symbol("hand.raised.fill", 11.0, Weight::Bold, th.yellow), t("Aspetta te", "Waits for you"), th.yellow)
+                } else if s.done {
+                    (Node::row(vec![]).size(8.0, 8.0).radius(4.0).background(Self::blue(rx)), t("Da vedere", "Unread"), Self::blue(rx))
+                } else {
+                    (Node::new(Kind::Spinner { color: self.color(rx, i) }).size(12.0, 12.0), t("Al lavoro", "Working"), th.subtext)
                 };
-                let (state, color) = match &s.waiting {
-                    Some(_) => (t("Aspetta te", "Waits for you"), th.yellow),
-                    None => (t("Al lavoro", "Working"), th.subtext),
-                };
-                let mut row = vec![Node::row(vec![sign.key("sign")]).width(26.0).justify(Justify::Center).key("badge"), Node::text(s.name.clone(), th.font(), th.text).max_width(136.0).key("name")];
+                let mut row = vec![badge(Some(sign)), Node::text(s.name.clone(), th.font(), th.text).max_width(136.0).key("name")];
                 if s.folder != s.name && !s.folder.is_empty() {
                     row.push(Node::text(s.folder.clone(), small.clone(), th.subtext).max_width(60.0).key("folder"));
                 }
                 row.push(Node::spacer());
                 row.push(Node::text(state, small.clone(), color).key("state"));
                 // A click brings it to the front, in its app
-                Node::row(row).gap(8.0).align(Align::Center).width(WIDE).height(24.0).padding(0.0, 6.0, 0.0, 0.0).radius(th.row_radius).click(rx.action(&format!("session:{}", s.pid))).key(format!("session-{n}"))
+                Node::row(row).gap(8.0).align(Align::Center).width(WIDE).height(24.0).padding(0.0, 6.0, 0.0, 0.0).radius(th.row_radius).click(rx.action(&format!("session:{}", s.id()))).key(format!("session-{n}"))
             })
             .collect();
+        if more > 0 {
+            let text = t(&format!("Altre {more} da vedere"), &format!("{more} more unread")).to_string();
+            rows.push(Node::row(vec![badge(None), Node::text(text, small, th.subtext).key("text")]).gap(8.0).align(Align::Center).width(WIDE).height(20.0).key("more"));
+        }
         (!rows.is_empty()).then(|| Node::column(rows).key("sessions"))
     }
 
@@ -678,7 +736,7 @@ impl Claude {
     fn pill(&self, rx: &Rx, i: usize, time: bool, action: Action) -> Node {
         let th = rx.theme;
         // Each pill its account's sessions; the single one, everybody's
-        let sessions = self.at_work(time.then_some(i));
+        let sessions = self.told(time.then_some(i));
         let usage = self.data[i].as_ref().and_then(|a| Some((a, a.session.as_ref()?, a.week.as_ref()?)));
         // Without the levels the numbers are all there is
         let numbers = self.numbers || self.look.is_none();
@@ -839,9 +897,16 @@ impl Widget for Claude {
             return;
         }
         if self.show_sessions {
-            let dirs = self.accounts.iter().map(|a| expand(a.id()).join("sessions")).collect();
+            let defaults = defaults();
+            self.apps = self.accounts.iter().map(|a| defaults.as_ref()?.stringForKey(&NSString::from_str(&format!("{APP}{}", a.id()))).map(|p| PathBuf::from(p.to_string()))).collect();
+            let dirs = self.accounts.iter().map(|a| expand(a.id()).join("sessions")).zip(self.apps.iter().cloned()).collect();
             let handle = cx.handle::<Claude>();
-            self.watch = sessions::watch(dirs, move |lists| handle.send(move |w, cx| w.took(lists, cx)));
+            self.watch = sessions::watch(dirs, move |(lists, apps)| {
+                handle.send(move |w, cx| {
+                    w.keep_apps(apps);
+                    w.took(lists, cx);
+                })
+            });
         }
         self.refresh_all(false, cx);
         cx.every::<Claude>(EVERY, |w, cx| w.refresh_all(false, cx));
@@ -901,12 +966,16 @@ impl Widget for Claude {
     }
 
     fn action(&mut self, name: &str, _value: Option<f64>, cx: &mut Cx) {
-        if let Some(pid) = name.strip_prefix("session:").and_then(|p| p.parse::<i32>().ok()) {
+        if let Some(id) = name.strip_prefix("session:") {
             cx.close_popup();
-            if !self.mock
-                && let Some(s) = self.sessions.iter().flatten().find(|s| s.pid == pid)
-            {
+            let Some(s) = self.sessions.iter().flatten().find(|s| s.id() == id).cloned() else { return };
+            if !self.mock {
                 sessions::open(s.pid, &s.host);
+            }
+            if s.done {
+                self.opened.insert(s.id(), Instant::now());
+                cx.after::<Claude>(OPENED.as_secs_f64() + 1.0, |_, cx| cx.redraw());
+                cx.redraw();
             }
             return;
         }
@@ -954,15 +1023,22 @@ impl Widget for Claude {
         match event {
             Event::Wake => self.refresh_all(false, cx),
             Event::Trigger { name, .. } if name == "claude_update" => self.refresh_all(false, cx),
-            // With the made-up data: `account=N working=N waiting=N`, the sessions of an account
+            // With the made-up data: `account=N working=N waiting=N done=N`, the sessions of an account
             Event::Trigger { name, args } if name == "claude_sessions" && self.mock => {
                 let number = |key: &str| args.get(key).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
-                let (working, waiting) = (number("working").min(9), number("waiting").min(9));
+                let (working, waiting, done) = (number("working").min(9), number("waiting").min(9), number("done").min(9));
                 const NAMES: [&str; 4] = ["Fix the cart total", "Write the release notes", "Review the login flow", "Tidy the tests"];
                 let mut lists = self.sessions.clone();
                 if let Some(list) = lists.get_mut(number("account")) {
-                    *list = (0..working + waiting)
-                        .map(|n| Session { pid: 1000 + n as i32, name: NAMES[n % 4].into(), folder: "shop".into(), waiting: (n >= working).then(|| "input needed".to_string()), ..Default::default() })
+                    *list = (0..working + waiting + done)
+                        .map(|n| Session {
+                            pid: 1000 + n as i32,
+                            name: NAMES[n % 4].into(),
+                            folder: "shop".into(),
+                            waiting: (working..working + waiting).contains(&n).then(|| "input needed".to_string()),
+                            done: n >= working + waiting,
+                            ..Default::default()
+                        })
                         .collect();
                 }
                 self.took(lists, cx);

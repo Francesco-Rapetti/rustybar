@@ -611,6 +611,33 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   barra vera dal 4/12/2026, 14:07 (HEAD `6409601` più solo questo lavoro): niente manina per le
   due, 27 MB di footprint, 0,4% CPU in un minuto, 0 processi. Da provare dal vero: un turno che
   finisce chiedendo mentre la sessione non è a schermo (manina, poi via quando la si apre).
+- Sessioni finite e da vedere (l'utente il 15/12/2026: «apparissero anche le sessioni con il pallino
+  blu, ovvero quelle che hanno finito ma che ancora devo visualizzare»): dopo anello e mano un
+  pallino blu con quante sono, nel popup `Da vedere` (le ultime 5 per account, poi `Altre N da
+  vedere`), clic come le altre; niente crescita della pill. Regola dell'app (`ion-dist.asar`):
+  `ready` (blu) = in `unreadIds`, non archiviata, non al lavoro, non in attesa, senza errore;
+  `awaiting` giallo, `error` rosso (riassunto `failed` o `error` nel record: fuori dal conto).
+  Imparato: l'app chiude il processo di una sessione ferma da un po' (`teardownIdleProcess`), e col
+  processo va via il file in `sessions/`; quindi si parte dalla lista dell'app, non dai file, anche
+  per la mano (prima una decisione il cui processo era finito spariva dal conto). `sessions.rs`: i
+  file dicono chi lavora o aspetta un permesso e quale copia dell'app è dell'account (`home`, dal
+  programma della sessione; ricordata nei default, `claude.app.<config dir>`); `app` dice se quella
+  copia è aperta e il suo pid, da chi ha il lock `fcntl` di `Local Storage/leveldb/LOCK`
+  (`F_GETLK`; `SingletonLock` sul Mac non c'è); la lista si segue sempre, riletta solo se i file del
+  LevelDB sono cambiati, e così i record. La lista arriva su disco da 4 a 26 s dopo la fine del
+  turno (visto dal vero); per farla sparire subito vale anche `lastFocusedAt` > `lastTurnEdgeAt`
+  nel record (a schermo dopo la fine), tranne per quelle segnate a mano (`explicitUnreadIds`), e una
+  aperta dal popup è vista per 90 s (`OPENED`). Una finita mentre è a schermo con l'app in secondo
+  piano l'app la tiene in `endedUnseenId`, senza pallino: fuori dal conto, come nell'app. Provato:
+  test; coi dati finti sulla barra di prova (pill e popup, screenshot del README rifatto): 17 MB, 0%
+  CPU, 0 processi in 20 s; coi dati veri in sola lettura, 4 minuti
+  accanto alla lista dell'app (due blu, due gialle, una col processo già chiuso, una aperta
+  dall'utente e sparita subito): 71 ms di CPU in 240 s. Sulla barra vera dal 15/12/2026, 9:45 (con
+  `keep`): 24 widget pronti, primo frame 87 ms, 30 MB in 2 processi, 0,66% CPU, 0 processi in 30 s;
+  lì una sessione ancora nella lista ma già aperta dall'utente non era contata, come deve. Da
+  provare: il pallino blu visto sulla barra vera, il clic su una riga `Da vedere`. Imparato anche:
+  avviare una barra di prova durante una chiamata rende il tasto della dettatura preso da quella
+  vera (`keymap::tidy`); lo riprende con `msg reload` su quella vera.
 - `Kind::Spinner` a cometa (l'utente l'1/12/2026: «non mi piace l'animazione degli spinner»,
   di tutta la barra: `claude`, `deck`; scelta fra cinque mockup). Prima tre quarti di anello a
   giro costante. Provati i raggi di macOS (otto, accesi in giro): a 12 pt su uno schermo 1x

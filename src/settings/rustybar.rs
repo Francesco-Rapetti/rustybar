@@ -1047,7 +1047,7 @@ fn claude(f: &mut Form, spot: &Spot) {
 
     f.toggle_at(
         t("Sessioni sulla pillola", "Sessions on the pill"),
-        Some(t("Un anello che gira con quante sessioni di Claude Code lavorano, una mano gialla con quante aspettano te", "A turning ring with how many Claude Code sessions are working, a yellow hand with how many wait for you")),
+        Some(t("Un anello che gira con quante sessioni di Claude Code lavorano, una mano gialla con quante aspettano te, un pallino blu con quante hanno finito e sono da vedere", "A turning ring with how many Claude Code sessions are working, a yellow hand with how many wait for you, a blue dot with how many have finished and are still to be seen")),
         &spot.k("sessions"),
         true,
     );
