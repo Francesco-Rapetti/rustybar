@@ -360,13 +360,18 @@ fn symbol_image(name: &str, size: f64, weight: Weight) -> Option<Retained<NSImag
 /// its bottom right, cut out of it with a gap around them (a Mac that plays and records).
 ///
 /// `magictrackpad.fill`, `magickeyboard.fill`, `printer3d.fill` and `compose` aren't SF Symbols:
-/// they're drawn here (see `drawn_symbol`), without badges.
+/// they're drawn here (see `drawn_symbol`), without badges. Nor is `battery.number@72`, a battery
+/// with its charge written in it, nor `battery.number@72+bolt.fill`, with a symbol after the number
+/// (see `numbered_battery`).
 pub fn symbol(name: &str, size: f64, weight: Weight, color: Rgba, scale: f64) -> Option<Bitmap> {
     let key = Key::Symbol(name.to_string(), (size * 100.0) as u32, weight, color.key(), (scale * 100.0) as u32);
     cached(key, || {
         let _mtm = MainThreadMarker::new()?;
         let mut names = name.split('+');
         let base = names.next()?;
+        if let Some(level) = base.strip_prefix("battery.number@").and_then(|l| l.parse().ok()) {
+            return numbered_battery(level, names.next(), size, color, scale);
+        }
         if let Some((u, w, h, draw)) = drawn_symbol(base, size, scale) {
             let ctx = bitmap_context(w, h, scale)?;
             draw(&ctx, u, weight);
@@ -444,6 +449,67 @@ fn drawn_symbol(name: &str, size: f64, scale: f64) -> Option<(f64, f64, f64, Dra
         "compose" => Some((u, 12.0 * u, 9.0 * u, compose_sign)),
         _ => None,
     }
+}
+
+/// The battery of the menu bar of macOS with its percentage: a body full up to `level` percent and
+/// faint after it, with the number cut out of it and, if any, the symbol of its state (a bolt, a
+/// plug) after the number, in a longer body. While the charge doesn't reach the number, a hole in
+/// the faint part would hardly read, just when the battery is low: there the number is full, on a
+/// fainter body. On whole pixels, in the units of `drawn_symbol`; the digits are the system font's,
+/// as in SF Symbols, whatever the font of the bar.
+fn numbered_battery(level: u32, badge: Option<&str>, size: f64, color: Rgba, scale: f64) -> Option<Bitmap> {
+    let level = level.min(100);
+    let px = |v: f64| (v * scale).round() / scale;
+    let u = px(size / 14.0).max(1.0 / scale);
+    // Three digits a little smaller, so 100 keeps some room around it
+    let font_size = if level == 100 { 10.0 } else { 11.0 } * u;
+    let spec = FontSpec::new("System", Weight::Bold, font_size);
+    let number = line(&level.to_string(), &spec, Rgba(0.0, 0.0, 0.0, 1.0));
+    let ink = unsafe { number.image_bounds(None) };
+    let badge = badge.and_then(|b| symbol_image(b, 7.5 * u, Weight::Bold));
+    let badge_size = badge.as_ref().map(|b| b.size());
+    let after = badge_size.map_or(0.0, |s| u + s.width);
+
+    // Two digits leave more room around them than 100: a symbol takes some of it
+    let spare = if level == 100 || badge.is_none() { 0.0 } else { 4.0 * u };
+    let (h, body) = (13.0 * u, 24.0 * u + px(after - spare));
+    let w = body + 3.0 * u;
+    let ctx = bitmap_context(w, h, scale)?;
+    let filled = px(body * level as f64 / 100.0);
+    let start = px((body - ink.size.width - after) / 2.0);
+    let reached = filled > start;
+
+    let part = |x0: f64, x1: f64, alpha: f64, shape: &dyn Fn()| {
+        CGContext::save_g_state(Some(&ctx));
+        CGContext::clip_to_rect(Some(&ctx), CGRect::new(CGPoint::new(x0, 0.0), CGSize::new((x1 - x0).max(0.0), h)));
+        CGContext::set_fill_color_with_color(Some(&ctx), Some(&Rgba(0.0, 0.0, 0.0, alpha).cg()));
+        shape();
+        CGContext::fill_path(Some(&ctx));
+        CGContext::restore_g_state(Some(&ctx));
+    };
+    let shell = || rounded(&ctx, 0.0, 0.0, body, h, 4.0 * u);
+    let faint = if reached { 0.45 } else { 0.3 };
+    part(0.0, filled, 1.0, &shell);
+    part(filled, body, faint, &shell);
+    // The tip, a unit apart from the body: the right half of an ellipse
+    let tip = || CGContext::add_ellipse_in_rect(Some(&ctx), CGRect::new(CGPoint::new(body - u, 4.0 * u), CGSize::new(4.0 * u, 5.0 * u)));
+    part(body + u, w, if level == 100 { 1.0 } else { faint }, &tip);
+
+    CGContext::set_blend_mode(Some(&ctx), if reached { CGBlendMode::DestinationOut } else { CGBlendMode::Normal });
+    let baseline = px((h - unsafe { font(&spec).cap_height() }) / 2.0);
+    CGContext::set_text_position(Some(&ctx), start - ink.origin.x, baseline);
+    unsafe { number.draw(&ctx) };
+    if let (Some(badge), Some(s)) = (badge, badge_size) {
+        let ns_ctx = NSGraphicsContext::graphicsContextWithCGContext_flipped(&ctx, false);
+        NSGraphicsContext::saveGraphicsState_class();
+        NSGraphicsContext::setCurrentContext(Some(&ns_ctx));
+        let place = NSRect::new(CGPoint::new(start + ink.size.width + u, (h - s.height) / 2.0), s);
+        let operation = if reached { objc2_app_kit::NSCompositingOperation::DestinationOut } else { objc2_app_kit::NSCompositingOperation::SourceOver };
+        badge.drawInRect_fromRect_operation_fraction(place, NSRect::ZERO, operation, 1.0);
+        NSGraphicsContext::restoreGraphicsState_class();
+    }
+    tint(&ctx, w, h, color);
+    finish(&ctx, w, h)
 }
 
 fn magic_trackpad(ctx: &CGContext, u: f64, weight: Weight) {
@@ -553,4 +619,46 @@ pub fn image_file(path: &str, w: f64, h: f64, tint: Option<Rgba>, scale: f64) ->
         };
         draw_tinted(&image, w, h, tint, scale)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The alpha of every pixel, row by row from the top, and the width in pixels.
+    fn alphas(b: &Bitmap, scale: f64) -> (Vec<u8>, usize) {
+        let (w, h) = ((b.width * scale).ceil() as usize, (b.height * scale).ceil() as usize);
+        let mut data = vec![0u8; w * h * 4];
+        let space = CGColorSpace::new_device_rgb().unwrap();
+        let info = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
+        let ctx = unsafe { CGBitmapContextCreate(data.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), info) }.unwrap();
+        CGContext::draw_image(Some(&ctx), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(w as f64, h as f64)), Some(&b.image));
+        drop(ctx);
+        (data.chunks(4).map(|p| p[3]).collect(), w)
+    }
+
+    #[test]
+    fn writes_the_charge_in_the_battery() {
+        let white = Rgba(1.0, 1.0, 1.0, 1.0);
+        for scale in [1.0, 2.0] {
+            let draw = |level| alphas(&numbered_battery(level, None, 14.0, white, scale).unwrap(), scale);
+            // Always as long, whatever the number
+            let widths: Vec<usize> = [5, 34, 80, 100].iter().map(|&l| draw(l).1).collect();
+            assert!(widths.iter().all(|&w| w == (27.0 * scale) as usize), "{widths:?}");
+            // The row over the digits: full up to the level, faint after it
+            let (a, w) = draw(80);
+            let row = &a[w..2 * w];
+            let at = |x: f64| row[(x * scale) as usize];
+            assert_eq!(at(17.0), 255);
+            assert!((100..130).contains(&at(20.5)), "{}", at(20.5));
+            // Cut out of the full part, and full on the faint one when the charge is low
+            let middle = |level| {
+                let (a, w) = draw(level);
+                let y = (6.5 * scale) as usize;
+                a[y * w..(y + 1) * w][(8.0 * scale) as usize..(16.0 * scale) as usize].to_vec()
+            };
+            assert!(middle(80).iter().any(|&a| a < 60));
+            assert!(middle(5).iter().any(|&a| a > 200));
+        }
+    }
 }

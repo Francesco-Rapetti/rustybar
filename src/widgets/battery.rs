@@ -1,4 +1,5 @@
-//! The battery of the Mac: the charge with an icon for its state, and a dashboard in the popup.
+//! The battery of the Mac: the charge, written in the icon as in the menu bar of macOS, and a
+//! dashboard in the popup.
 //! On top the state in words and the charge, with a bar that marks the limit; then the Charge
 //! Limit of System Settings → Battery (macOS 26.4+) as a slider that stops at its steps, with
 //! Charge to Full Now under it; tiles with the maximum capacity and the condition, the cycles
@@ -7,9 +8,10 @@
 //!
 //! The icon: on battery the level, yellow in Low Power Mode or else red at 20% or less, as in the
 //! battery menu of macOS; charging, the bolt; plugged in but not charging, the plug, yellow when
-//! macOS doesn't say why. Green is a battery macOS looks after (charging up to the limit, holding
-//! the charge at it, Optimized Battery Charging, the desktop mode); yellow is also the bolt or the
-//! plug while Charge to Full Now pauses the limit.
+//! macOS doesn't say why (in the pill the bolt and the plug are in the battery, after the number).
+//! Green is a battery macOS looks after (charging up to the limit, holding the charge at it,
+//! Optimized Battery Charging, the desktop mode); yellow is also the bolt or the plug while Charge
+//! to Full Now pauses the limit.
 //!
 //! While it charges, how long it takes and at what time it's there (`25 min · 18:45`): under the
 //! state in the popup, and in the pill where the bar has room (the first thing to go, see
@@ -502,6 +504,17 @@ fn stat(rx: &Rx, label: &str, note: Option<Node>, value: Node, bar: Option<(f64,
         .background(th.tile(th.primary, false))
 }
 
+/// The icon of the pill, with the percentage in it as in the menu bar of macOS, and the bolt or
+/// the plug after the number (see `gfx::symbol`).
+fn pill_icon(s: &Status) -> String {
+    let state = match (s.ac, s.charging) {
+        (false, _) => "",
+        (true, true) => "+bolt.fill",
+        (true, false) => "+powerplug.fill",
+    };
+    format!("battery.number@{}{state}", s.percent.clamp(0, 100))
+}
+
 impl Widget for Battery {
     fn start(&mut self, cx: &mut Cx) {
         if let Some(m) = crate::mock::load::<Mock>("battery") {
@@ -540,11 +553,8 @@ impl Widget for Battery {
     fn bar(&self, rx: &Rx) -> Option<Node> {
         let th = rx.theme;
         let s = self.status.as_ref()?;
-        let (icon, color) = self.icon(rx, s);
-        let mut children = vec![
-            Node::symbol(icon, th.icon_size, Weight::Semibold, color).key("icon"),
-            Node::text(format!("{}%", s.percent), th.font(), th.text).key("percent"),
-        ];
+        let (_, color) = self.icon(rx, s);
+        let mut children = vec![Node::symbol(pill_icon(s), th.icon_size, Weight::Semibold, color).key("icon")];
         // While it charges and the bar has room: how long it takes and at what time it's there
         if let Some(m) = s.to_target().filter(|_| !rx.slim) {
             let at = crate::time::clock(crate::time::now() + m as f64 * 60.0);
@@ -913,4 +923,17 @@ fn read_health() -> Option<Health> {
     let info = v["SPPowerDataType"].as_array()?.iter().map(|e| &e["sppower_battery_health_info"]).find(|i| i.is_object())?;
     let field = |key: &str| info[key].as_str().filter(|s| !s.is_empty()).map(String::from);
     Some(Health { condition: field("sppower_battery_health"), max_capacity: field("sppower_battery_health_maximum_capacity") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pill_has_the_charge_and_its_state_in_one_icon() {
+        let on = |ac, charging| pill_icon(&Status { percent: 72, ac, charging, ..Default::default() });
+        assert_eq!(on(false, false), "battery.number@72");
+        assert_eq!(on(true, true), "battery.number@72+bolt.fill");
+        assert_eq!(on(true, false), "battery.number@72+powerplug.fill");
+    }
 }

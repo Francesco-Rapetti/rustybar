@@ -1726,6 +1726,21 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   intero), mouse via (di nuovo a 26 a menu risalito); 33 MB in 2 processi, 0,47% CPU, 0 processi in
   36 s. Da provare: il menu quando il mouse tocca il bordo alto sull'isola, che arriva fino a y 0
   (non c'era musica); più schermi; la barra dei menu sempre visibile.
+- `battery`, la percentuale dentro l'icona come nella barra dei menu di macOS (l'utente il
+  15/12/2026: «per recuperare ulteriore spazio»). `gfx::numbered_battery`, simbolo
+  `battery.number@72`, con `+bolt.fill` (in carica) o `+powerplug.fill` (collegata e ferma) dopo il
+  numero in un corpo più lungo: 13 unità di altezza, 24 di corpo, cifre del font di sistema
+  ritagliate. Le cifre ritagliate sulla parte vuota si leggono poco proprio quando la carica è bassa:
+  finché il riempimento non arriva al numero (sotto il 25% circa) sono piene, su un corpo più tenue.
+  Colori di prima; nel popup l'icona e la percentuale restano separate. Coi dati finti sulla barra di
+  prova: da 83 a 47 pt a batteria, da 79 a 56 ferma al limite, da 85 a 60 al 100%; 15 MB, 0% CPU,
+  0 processi in 10 s. A 1x vista solo disegnata in un test (le cifre si leggono), non su uno schermo.
+  Screenshot di `battery` e della barra rifatti (la barra da una copia del repo senza notch: accanto
+  al notch non ci sta). Sulla barra vera dal 15/12/2026, 15:03 (HEAD `247461c` più solo questo
+  lavoro): 24 widget pronti, `battery` da 83 a 47 pt, il 46% si legge; primo frame 38 ms, 32 MB in
+  2 processi, 0,70% CPU nel primo minuto, 0 processi in 30 s. Il crash report di quel momento
+  (`Launch Constraint Violation`, come alle 13:23) è il primo riavvio dopo aver sostituito l'app:
+  launchd la rilancia da sé. Da provare: gli schermi a 1x, la carica dal vero (fulmine e spina).
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
