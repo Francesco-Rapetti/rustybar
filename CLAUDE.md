@@ -83,8 +83,9 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `hotkey.rs` (scorciatoie globali con gli hot key di Carbon, senza permessi; conta solo la prima
   pressione finché il tasto è giù), `compose.rs` (il tasto Compose: un event tap su un thread
   suo, vedi Stato), `caret.rs` (dov'è il cursore di testo dell'app davanti, con Accessibilità,
-  per i suggerimenti del tasto Compose), `keymap.rs` (il tasto della dettatura preso in prestito, vedi
-  le chiamate), `service.rs` (LaunchAgent), `iokit.rs`,
+  per i suggerimenti del tasto Compose), `accessibility.rs` (il permesso di leggere e comandare le
+  altre app: c'è, come si chiede, come si chiama; l'unico posto che lo controlla), `keymap.rs` (il
+  tasto della dettatura preso in prestito, vedi le chiamate), `service.rs` (LaunchAgent), `iokit.rs`,
   `input.rs` (il campo di testo dei popup: un `NSTextField` in un pannello figlio che prende la
   tastiera senza attivare l'app), `i18n.rs` (`t("italiano", "english")`), `mock.rs`, `net.rs` (WebSocket e richieste HTTP con
   NSURLSession, HTTP/1.1 su socket Unix), `secret.rs` (portachiavi via `security`, e
@@ -1741,6 +1742,26 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   2 processi, 0,70% CPU nel primo minuto, 0 processi in 30 s. Il crash report di quel momento
   (`Launch Constraint Violation`, come alle 13:23) è il primo riavvio dopo aver sostituito l'app:
   launchd la rilancia da sé. Da provare: gli schermi a 1x, la carica dal vero (fulmine e spina).
+- Permesso Accessibilità su macOS 27.3 (l'utente il 15/12/2026, dopo le note di AeroSpace 0.22.2,
+  che cambia solo questo). Apple l'ha diviso: "Accessibilità" ora è per le app assistive (entitlement
+  di Apple), le altre stanno in "Ignora protezioni di sistema e app" ("System & App Protection
+  Override"); chi l'aveva già lo tiene. `AXIsProcessTrustedWithOptions` col prompt non mostra più
+  niente: mette solo l'app fra le "Richieste recenti" del `+`. Lo stesso indirizzo di prima
+  (`Privacy_Accessibility`) apre l'elenco nuovo (visto). Il permesso può valere solo per alcune app:
+  la domanda prende `AXTrustedCheckOptionTargetBundleIdentifier` (un bundle id, o `*` per tutte).
+  `accessibility.rs`: `granted(app)` (il Dock per i badge, Slack, Teams e WhatsApp per le loro
+  chiamate, WhatsApp per le risposte, Guitar Pro, `ALL` per il tasto Compose; ~1 µs), `name` e
+  `place` per i testi, `open` per un clic, `ask` all'avvio: da 27.3 una finestra nostra con
+  `CFUserNotificationDisplayAlert` su un thread suo (un `NSAlert` terrebbe ferma la barra finché
+  nessuno risponde). L'elenco nuovo c'è se c'è la costante `kAXTrustedCheckTargetAllApplications`
+  (`dlsym`: l'SDK qui è il 27.2 e non la conosce). Provato con una copia dal bundle id diverso, quindi
+  senza permesso (e senza la chiamata che la registra fra le richieste): log, finestra, `Apri
+  Impostazioni` che apre l'elenco, riga nel popup di `notifications`, pagina Compose, barra che
+  risponde con la finestra aperta; col bundle id vero, dalla barra di prova: permesso riconosciuto,
+  nessuna finestra, 15 MB, 0,15% CPU, 0 processi in 20 s. Non sulla barra vera. Da provare: dare il
+  permesso da zero (RustyBar nelle "Richieste recenti", il tasto Compose che parte da solo: la
+  notifica `com.apple.accessibility.api` è ancora nel pannello di Impostazioni), darlo solo per alcune
+  app, la finestra su macOS prima di 27.3 (lì resta quella di macOS).
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

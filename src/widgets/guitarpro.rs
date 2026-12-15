@@ -157,7 +157,7 @@ pub struct Tracks {
 #[serde(default)]
 pub struct State {
     pub running: bool,
-    /// RustyBar has Accessibility.
+    /// RustyBar may control it (see `accessibility`).
     pub ax: bool,
     /// The title of its window: the score.
     pub title: String,
@@ -200,7 +200,7 @@ impl State {
         if !self.running {
             Some(t("Guitar Pro è chiuso", "Guitar Pro isn't open"))
         } else if !self.ax {
-            Some(t("Serve Accessibilità", "Needs Accessibility"))
+            Some(t("Serve un permesso", "Needs a permission"))
         } else {
             None
         }
@@ -401,7 +401,7 @@ impl Worker {
     fn ready(&mut self) -> Result<i32, String> {
         let app = app().ok_or_else(|| t("Guitar Pro è chiuso", "Guitar Pro isn't open").to_string())?;
         if !ax::trusted() {
-            return Err(t("RustyBar non ha il permesso Accessibilità", "RustyBar lacks the Accessibility permission").into());
+            return Err(t("RustyBar non ha il permesso di comandare Guitar Pro", "RustyBar isn't allowed to control Guitar Pro").into());
         }
         let pid = app.processIdentifier();
         self.menus.ensure(pid, false);
@@ -858,7 +858,6 @@ mod ax {
 
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
-        fn AXIsProcessTrusted() -> u8;
         fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
         fn AXUIElementCopyAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: *mut CFTypeRef) -> i32;
         fn AXUIElementGetAttributeValueCount(element: CFTypeRef, attribute: CFTypeRef, count: *mut isize) -> i32;
@@ -872,7 +871,7 @@ mod ax {
     pub struct El(Retained<AnyObject>);
 
     pub fn trusted() -> bool {
-        unsafe { AXIsProcessTrusted() != 0 }
+        crate::accessibility::granted(super::BUNDLE)
     }
 
     pub fn app(pid: i32) -> El {

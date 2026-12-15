@@ -467,8 +467,8 @@ impl Widget for Notifications {
         };
         let listed = access || !apps.is_empty();
         if access {
-            let icon = Node::row(vec![Node::symbol("accessibility", 14.0, Weight::Semibold, th.yellow)]).width(16.0).justify(Justify::Center);
-            rows.push(app_row(icon, t("Concedi l'Accessibilità", "Allow Accessibility"), for_badges.into(), "accessibility", None));
+            let icon = Node::row(vec![Node::symbol("hand.raised.fill", 13.0, Weight::Semibold, th.yellow)]).width(16.0).justify(Justify::Center);
+            rows.push(app_row(icon, t("Concedi il permesso", "Give the permission"), for_badges.into(), "accessibility", None));
         }
         for a in &apps {
             rows.push(app_row(Node::app_icon(&a.bundle, 16.0), &a.name, a.value.clone(), &a.open, Some(&a.dismiss)));
@@ -560,8 +560,7 @@ impl Widget for Notifications {
             }
             "accessibility" if self.mock.is_none() => {
                 cx.close_popup();
-                prompt_accessibility();
-                runtime::open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+                crate::accessibility::open();
             }
             "restart" => self.start_job(Job::Restart, cx),
             "upgrade-all" => {
@@ -613,33 +612,25 @@ fn when(t: f64) -> String {
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
-    fn AXIsProcessTrusted() -> u8;
-    fn AXIsProcessTrustedWithOptions(options: CFTypeRef) -> u8;
     fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
     fn AXUIElementCopyAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: *mut CFTypeRef) -> i32;
     fn AXUIElementSetMessagingTimeout(element: CFTypeRef, seconds: f32) -> i32;
 }
 
+/// The badges need the Dock alone.
 fn ax_trusted() -> bool {
-    unsafe { AXIsProcessTrusted() != 0 }
+    crate::accessibility::granted("com.apple.dock")
 }
 
-/// macOS's own dialog that leads to the setting, once.
+/// The dialog that leads to the setting, once.
 fn ask_accessibility() {
     let Some(d) = defaults() else { return };
     if d.boolForKey(ns_string!("accessibility.asked")) {
-        crate::log("notifications: the Dock badges need Accessibility (System Settings → Privacy & Security → Accessibility, or the popup of notifications)");
+        crate::log(&format!("notifications: the Dock badges need a permission (System Settings → {}, or the popup of notifications)", crate::accessibility::place()));
         return;
     }
     d.setBool_forKey(true, ns_string!("accessibility.asked"));
-    prompt_accessibility();
-}
-
-/// macOS's dialog, which also puts RustyBar in the list of the setting, where it only has to be
-/// switched on.
-pub(crate) fn prompt_accessibility() {
-    let options = objc2_foundation::NSDictionary::from_slices(&[ns_string!("AXTrustedCheckOptionPrompt")], &[&*objc2_foundation::NSNumber::new_bool(true) as &AnyObject]);
-    unsafe { AXIsProcessTrustedWithOptions(cf(&*options)) };
+    crate::accessibility::ask();
 }
 
 fn attribute(element: CFTypeRef, name: &NSString) -> Option<Retained<AnyObject>> {

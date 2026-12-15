@@ -2039,8 +2039,7 @@ impl NowPlaying {
                 }
             }
             ("call:allow", _, _) if !mock && blocked == Some(Blocked::Accessibility) => {
-                super::notifications::prompt_accessibility();
-                crate::runtime::open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+                crate::accessibility::open();
             }
             _ => {}
         }
@@ -2086,7 +2085,7 @@ impl NowPlaying {
                     .map(|(pid, bundle)| {
                         let path = dir.join(format!("call-{bundle}.txt"));
                         let started = std::time::Instant::now();
-                        let tree = call::dump(*pid);
+                        let tree = call::dump(*pid, bundle);
                         let lines = tree.lines().count();
                         let _ = std::fs::write(&path, tree);
                         format!("now_playing: {lines} elements of {bundle} in {} ({} ms)", path.display(), started.elapsed().as_millis())
@@ -2533,7 +2532,7 @@ fn call_note(rx: &Rx, c: &Call, width: f64) -> Option<Node> {
         Blocked::Accessibility => (
             "hand.raised.fill",
             th.primary,
-            t("Consenti Accessibilità a RustyBar", "Allow Accessibility for RustyBar").to_string(),
+            format!("{} “{}”", t("Dai a RustyBar il permesso", "Give RustyBar the permission"), crate::accessibility::name()),
             format!("{} {}", t("Per leggere e comandare la chiamata di", "To read and control the call in"), c.service.name()),
         ),
     };

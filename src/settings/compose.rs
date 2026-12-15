@@ -7,6 +7,7 @@ use objc2_app_kit::NSControlSize;
 
 use super::form::{self, Form, Num, opts};
 use super::store::{self, Spot, Value, rb};
+use crate::accessibility;
 use crate::compose as engine;
 use crate::config::ComposeConfig;
 use crate::gfx::Rgba;
@@ -80,9 +81,11 @@ pub fn page(f: &mut Form) {
     let default = toml::Value::Boolean(d.enabled);
     f.toggle(
         t("Tasto Compose", "Compose key"),
-        Some(t(
-            "Per riconoscere le sequenze RustyBar legge la tastiera: serve Accessibilità. Niente di ciò che scrivi è tenuto o registrato",
-            "To tell the sequences RustyBar reads the keyboard: it takes Accessibility. Nothing you type is kept or logged",
+        Some(&format!(
+            "{} “{}”. {}",
+            t("Per riconoscere le sequenze RustyBar legge la tastiera: serve il permesso", "To tell the sequences RustyBar reads the keyboard: it takes the permission"),
+            accessibility::name(),
+            t("Niente di ciò che scrivi è tenuto o registrato", "Nothing you type is kept or logged"),
         )),
         on,
         move |v| {
@@ -93,14 +96,13 @@ pub fn page(f: &mut Form) {
     );
     if on && store::mock_dir().is_none() && !engine::trusted() {
         let open = f.button(t("Apri Impostazioni…", "Open Settings…"), || {
-            crate::widgets::notifications::prompt_accessibility();
-            crate::runtime::open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+            accessibility::open();
         });
         let icon = form::icon_tile(f.mtm, "exclamationmark.triangle.fill", Rgba(0.92, 0.3, 0.27, 1.0));
         f.item(
             &icon,
-            t("Manca il permesso Accessibilità", "Accessibility isn't granted"),
-            t("Privacy e sicurezza → Accessibilità → RustyBar: il tasto parte appena lo accendi", "Privacy & Security → Accessibility → RustyBar: the key starts as soon as it's on"),
+            t("Manca il permesso", "The permission isn't given"),
+            t("Dallo a RustyBar per tutte le app: il tasto parte subito", "Allow RustyBar for all the apps: the key starts at once"),
             true,
             &[&open],
         );

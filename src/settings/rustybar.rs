@@ -798,7 +798,12 @@ fn tilde(path: &std::path::Path) -> String {
 
 fn notifications(f: &mut Form, spot: &Spot) {
     f.group(Some(t("Badge del Dock", "Dock badges")));
-    f.tokens_at(t("App", "Apps"), Some(t("Bundle id o nomi di app, come com.tinyspeck.slackmacgap o Mail: ognuna è un widget suo con ciò che notifica; servono Accessibilità e, per i testi, Accesso completo al disco", "Bundle ids or names of apps, such as com.tinyspeck.slackmacgap or Mail: each is a widget of its own with what it notifies; it needs Accessibility and, for the texts, Full Disk Access")), &spot.k("apps"), t("nessuna", "none"));
+    f.tokens_at(t("App", "Apps"), Some(&format!(
+        "{} “{}” {}",
+        t("Bundle id o nomi di app, come com.tinyspeck.slackmacgap o Mail: ognuna è un widget suo con ciò che notifica; servono", "Bundle ids or names of apps, such as com.tinyspeck.slackmacgap or Mail: each is a widget of its own with what it notifies; it needs"),
+        crate::accessibility::name(),
+        t("e, per i testi, Accesso completo al disco", "and, for the texts, Full Disk Access"),
+    )), &spot.k("apps"), t("nessuna", "none"));
     let s = spot.k("apps");
     let pick = f.button(t("Aggiungi un'app…", "Add an app…"), move || {
         if let Some(id) = form::choose_file(Some(std::path::Path::new("/Applications")), true).and_then(|p| form::bundle_id(&p)) {

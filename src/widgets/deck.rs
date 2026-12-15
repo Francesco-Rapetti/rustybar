@@ -781,7 +781,7 @@ impl Deck {
                     }
                 }
             }
-            "ax" => crate::runtime::open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+            "ax" => crate::accessibility::open(),
             _ => {}
         }
         cx.redraw();
@@ -1366,7 +1366,7 @@ impl Deck {
             },
             App::Gp => match self.gp.problem() {
                 Some(_) if !self.gp.running => (t("Guitar Pro è chiuso", "Guitar Pro isn't open"), t("Apri Guitar Pro", "Open Guitar Pro"), "do:show"),
-                Some(_) => (t("RustyBar non ha il permesso Accessibilità", "RustyBar lacks the Accessibility permission"), t("Impostazioni", "Settings"), "do:ax"),
+                Some(_) => (t("RustyBar non ha il permesso di comandarlo", "RustyBar isn't allowed to control it"), t("Impostazioni", "Settings"), "do:ax"),
                 None => return None,
             },
             _ => return None,

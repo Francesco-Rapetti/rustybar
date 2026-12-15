@@ -645,7 +645,6 @@ struct TimerContext {
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
-    fn AXIsProcessTrusted() -> u8;
     fn CGEventTapCreate(tap: u32, place: u32, options: u32, events: u64, callback: Callback, info: *mut c_void) -> *mut c_void;
     fn CGEventTapEnable(tap: *mut c_void, enable: bool);
     fn CGEventTapPostEvent(proxy: *mut c_void, event: *mut c_void);
@@ -889,8 +888,9 @@ fn say(text: String) {
     }
 }
 
+/// It reads the keyboard and types in whichever app is in front.
 pub fn trusted() -> bool {
-    unsafe { AXIsProcessTrusted() != 0 }
+    crate::accessibility::granted(crate::accessibility::ALL)
 }
 
 /// A sequence waits for its keys, and has for a moment: the bars draw `edge_tab`.
@@ -1093,7 +1093,7 @@ pub fn report() -> String {
     } else if trusted() {
         "starting"
     } else {
-        "waiting for Accessibility"
+        "waiting for the permission"
     };
     let mut out = match lock(&RULES).as_ref() {
         Some(r) => format!("compose: {state} ({}, a tap within {:.2} s, {} sequences)\n", r.key.name, r.tap as f64 / 1e9, r.len()),
@@ -1209,9 +1209,9 @@ fn watch() {
 fn start(ask: bool) {
     if !trusted() {
         static ASKED: AtomicBool = AtomicBool::new(false);
-        say("compose: needs Accessibility (System Settings → Privacy & Security → Accessibility → RustyBar)".into());
+        say(format!("compose: needs a permission, for all the apps (System Settings → {} → RustyBar)", crate::accessibility::place()));
         if ask && !ASKED.swap(true, Ordering::SeqCst) {
-            crate::widgets::notifications::prompt_accessibility();
+            crate::accessibility::ask();
         }
         return;
     }

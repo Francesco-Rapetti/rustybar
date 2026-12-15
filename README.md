@@ -123,11 +123,25 @@ RustyBar asks for each permission the first time a widget needs it:
 | Calendars | `events` | Today's events (at start) |
 | Location | `network` | The nearby Wi-Fi networks and joining them (when its popup opens); the name of the current network doesn't need it |
 | Bluetooth | `audio` | Connecting and disconnecting headphones and speakers (on the first click) |
-| Accessibility | `notifications`, `now_playing`, `whatsapp`, the compose key | The Dock badges (at start, only with `apps`); without it a yellow `!` shows, whose popup asks again, and the rest of the widget works. Reading and controlling Slack, Teams and WhatsApp calls (asked from the call's controls). Sending a reply and marking a chat read through WhatsApp's window. Reading the keyboard for the [compose key](#compose-key), only when it's turned on |
+| System & App Protection Override (Accessibility before macOS 27.3) | `notifications`, `now_playing`, `whatsapp`, `deck`, the compose key | The Dock badges (at start, only with `apps`); without it a yellow `!` shows, whose popup opens the list, and the rest of the widget works. Reading and controlling Slack, Teams and WhatsApp calls (asked from the call's controls). Sending a reply and marking a chat read through WhatsApp's window. Guitar Pro's commands. Reading the keyboard for the [compose key](#compose-key), only when it's turned on. See [below](#system--app-protection-override) |
 | Data of other apps | `whatsapp` | Reading WhatsApp's chats from its app's folder: macOS asks each time the bar starts, unless RustyBar has Full Disk Access; without it a yellow `!` shows, whose popup says how to be asked again (`tccutil reset SystemPolicyAppData io.github.francesco-rapetti.rustybar`, or Full Disk Access) |
 | Full Disk Access | `slack`, `teams`, the apps of `notifications` | Reading what the apps notify from Notification Center's database, which macOS keeps from every app without it; without it only the Dock's number shows, and the popup opens the list |
 | Automation | `apple`, `claude`, `clock`, `now_playing` | Restart, Shut Down and Log Out; opening a session of the Claude app on it (on the first click of one in the popup; without it the app comes to the front all the same); showing a day in Calendar; for Music and Spotify, the position, the cover and the controls (when the popup opens or on a click); without it the bar still shows what plays |
 | Local Network | `home`, `network` | Reaching a Home Assistant server on your network (at start); the ping to the router (when the network popup's details open), without which the rest works |
+
+### System & App Protection Override
+
+macOS 27.3 split the old Accessibility permission in two: the Accessibility list is now only for
+assistive apps, such as screen readers, and an app that reads or controls others, as RustyBar does,
+goes in **System & App Protection Override** (System Settings → Privacy & Security). If you allowed
+RustyBar before, it stays allowed.
+
+macOS doesn't ask for it with a dialog any more, so RustyBar shows one when it starts and something
+needs it. *Open Settings* there, the `!` of `notifications`, a call's controls and the compose key's
+page in the settings window all open the list, where RustyBar is added with `+`. macOS warns that
+it's a very broad permission. It can be given for some apps only, and then works for what needs
+those: the Dock for the badges, Slack, Teams or WhatsApp for their calls and replies, Guitar Pro
+for its commands. The compose key types in any app, so it needs all of them.
 
 To keep the macOS menu bar out of the way, turn on *Automatically hide and show the menu bar* in
 System Settings → Control Center.
@@ -589,8 +603,8 @@ time macOS writes it:
   by the number on the app's Dock icon: with a 2 there, the last two notified messages wait, and
   the earlier ones are the conversation's history. The count, the notch, the notice of a new
   message, the peek and the popup are then the same as `whatsapp`'s. The Dock is read as
-  `notifications` reads it, with Accessibility; without it, what came since the bar started
-  waits, until the bar restarts;
+  `notifications` reads it, with its [permission](#system--app-protection-override); without it,
+  what came since the bar started waits, until the bar restarts;
 - what isn't notified isn't there: no pictures or files (a notification says only that one
   came), nothing that came while the app was closed or with its notifications turned off in
   System Settings, and nothing you cleared from Notification Center;
@@ -620,7 +634,7 @@ bar's notice follows it by some five seconds.
 macOS keeps that database from every app without **Full Disk Access** (System Settings, Privacy &
 Security), given to RustyBar in the list its popup opens; restart the bar after. Without it
 the widgets show the Dock's number alone, and their popup says what the texts need; with
-neither that nor Accessibility, a yellow `!`.
+neither that nor the permission for the Dock, a yellow `!`.
 
 ### Devices
 
@@ -977,8 +991,9 @@ nothing. Esc, a click or a shortcut drop a sequence, Backspace takes its last ke
 second tap cancels it. The keys are read as the characters your keyboard layout gives, so a
 sequence is the same on any layout.
 
-To tell the sequences apart RustyBar reads the keyboard with an event tap, which takes
-Accessibility: macOS asks the first time, and the key starts as soon as it's granted. It runs on
+To tell the sequences apart RustyBar reads the keyboard with an event tap, which takes a
+[permission](#system--app-protection-override), for every app: it's asked for the first time, and
+the key starts as soon as it's given. The tap runs on
 a thread of its own, so typing never waits for the bar; nothing you type is kept or logged, only
 the keys of the sequence in progress until it ends. It doesn't reach where macOS guards the
 keyboard: password fields, and Terminal with Secure Keyboard Entry.

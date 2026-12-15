@@ -614,7 +614,7 @@ fn wait_for<T>(secs: f64, mut get: impl FnMut() -> Option<T>) -> Option<T> {
 /// app to the front).
 fn reach(name: &str, phone: Option<&str>, link: bool) -> Result<ax::El, String> {
     if !ax::trusted() {
-        return Err(t("RustyBar non ha il permesso Accessibilità, che serve per scrivere in WhatsApp: Impostazioni, Privacy e sicurezza, Accessibilità.", "RustyBar lacks the Accessibility permission, which it needs to type in WhatsApp: Settings, Privacy & Security, Accessibility.").into());
+        return Err(format!("{}: {}.", t("RustyBar non ha il permesso di scrivere in WhatsApp. Si dà in Impostazioni", "RustyBar isn't allowed to type in WhatsApp. Allow it in Settings"), crate::accessibility::place()));
     }
     let closed = || t("WhatsApp non è aperta: aprila, con la sua finestra.", "WhatsApp isn't open: open it, with its window.").to_string();
     // Brought to the front, the app starts if it wasn't running and opens its window again if
@@ -649,7 +649,6 @@ mod ax {
 
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
-        fn AXIsProcessTrusted() -> u8;
         fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
         fn AXUIElementCopyAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: *mut CFTypeRef) -> i32;
         fn AXUIElementSetAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: CFTypeRef) -> i32;
@@ -662,7 +661,7 @@ mod ax {
     pub struct El(Retained<AnyObject>);
 
     pub fn trusted() -> bool {
-        unsafe { AXIsProcessTrusted() != 0 }
+        crate::accessibility::granted(super::BUNDLE)
     }
 
     /// WhatsApp's process, if it runs.

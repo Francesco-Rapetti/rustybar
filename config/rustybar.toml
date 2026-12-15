@@ -58,7 +58,8 @@ large_width = 3840        # from this width a screen is "large"
 
 # The compose key, as on Linux: a tap of the key, then a sequence of keys, and in their place
 # comes a character (e gives è, ' then e gives é). Held down for longer than a tap, it's the
-# modifier it always was. It reads the keyboard, which takes Accessibility
+# modifier it always was. It reads the keyboard, which takes a permission (System & App Protection
+# Override; Accessibility before macOS 27.3)
 [compose]
 enabled = false           # turn it on here
 key = "right_cmd"         # or right_alt, right_ctrl, right_shift, and the left_ ones

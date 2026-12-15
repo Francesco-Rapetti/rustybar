@@ -217,8 +217,8 @@ pub fn app_name(pid: i32) -> String {
 
 /// What Accessibility shows of the windows of `pid`, a line per element, to learn what a call
 /// looks like (`rustybar msg trigger call_dump`).
-pub fn dump(pid: i32) -> String {
-    ax::dump(pid)
+pub fn dump(pid: i32, bundle: &str) -> String {
+    ax::dump(pid, bundle)
 }
 
 // What captures, from CoreAudio
@@ -327,7 +327,6 @@ mod ax {
 
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
-        fn AXIsProcessTrusted() -> u8;
         fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
         fn AXUIElementCopyAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: *mut CFTypeRef) -> i32;
         fn AXUIElementSetAttributeValue(element: CFTypeRef, attribute: CFTypeRef, value: CFTypeRef) -> i32;
@@ -709,7 +708,7 @@ mod ax {
     }
 
     pub fn read(t: &Target) -> super::Found {
-        if unsafe { AXIsProcessTrusted() } == 0 {
+        if !crate::accessibility::granted(&t.bundle) {
             return super::Found::Blocked(Blocked::Accessibility);
         }
         let Some(app) = app(t.pid) else { return super::Found::Nothing };
@@ -798,9 +797,9 @@ mod ax {
         }
     }
 
-    pub fn dump(pid: i32) -> String {
-        if unsafe { AXIsProcessTrusted() } == 0 {
-            return "RustyBar doesn't have Accessibility\n".into();
+    pub fn dump(pid: i32, bundle: &str) -> String {
+        if !crate::accessibility::granted(bundle) {
+            return format!("RustyBar isn't allowed to read {bundle}: {}\n", crate::accessibility::place());
         }
         let Some(app) = app(pid) else { return String::new() };
         show_pages(pid, &app);

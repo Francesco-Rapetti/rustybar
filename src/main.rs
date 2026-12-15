@@ -1,5 +1,6 @@
 //! RustyBar: a light, animated, scriptable status bar for macOS.
 
+mod accessibility;
 mod app;
 mod cache;
 mod caret;
