@@ -19,6 +19,7 @@ use objc2_app_kit::{
     NSSystemColorsDidChangeNotification, NSWorkspace, NSWorkspaceDidWakeNotification,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_graphics::CGDisplayBounds;
 use objc2_foundation::{
     NSKeyValueObservingOptions, NSNotification, NSNotificationCenter, NSNumber, NSObjectNSKeyValueObserverRegistration,
     NSObjectProtocol, NSString, ns_string,
@@ -30,6 +31,7 @@ use crate::config::{self, Config, Options};
 use crate::display::{self, DisplayInfo};
 use crate::fit::{self, Form, Room};
 use crate::gfx::Weight;
+use crate::menucover::{self, Cover};
 use crate::runtime::{self, Timer};
 use crate::surface::{Backdrop, Mouse, SurfaceId, Window};
 use crate::theme::Theme;
@@ -384,6 +386,7 @@ pub fn start(mtm: MainThreadMarker) {
         app.watch_config();
         crate::ipc::serve();
         crate::compose::apply(&app.config.compose);
+        menucover::watch();
     });
 }
 
@@ -1182,11 +1185,38 @@ impl App {
 
     // ---- displays ------------------------------------------------------------------------------
 
-    fn bar_level(&self) -> isize {
-        // Notification Center's banners are at 21, just above the Dock's level (20; its constant
-        // is deprecated): there the bar stays above every window and under the banners
+    /// The level of a screen's bar, with the menu bar's windows as `covers` has them.
+    fn bar_level(&self, d: &DisplayInfo, covers: &[Cover]) -> isize {
+        // Notification Center's banners are at 21 (23 since macOS 27, which draws them below the
+        // bar's row), just above the Dock's level (20; its constant is deprecated): there the bar
+        // stays above every window and under the banners
         const DOCK_LEVEL: isize = 20;
-        if self.config.bar.topmost { NSStatusWindowLevel } else { DOCK_LEVEL }
+        let level = if self.config.bar.topmost { NSStatusWindowLevel } else { DOCK_LEVEL };
+        let mut row = CGDisplayBounds(d.id);
+        row.origin.y += self.config.bar.offset;
+        row.size.height = self.config.bar.height;
+        menucover::level_over(covers, row, level)
+    }
+
+    /// Puts every bar, and a pill grown from one, at its level: over the window that takes the
+    /// mouse in the menu bar's row while the menu bar is hidden, and under the menu bar once it
+    /// slides in (see `menucover`).
+    pub fn follow_cover(&mut self) {
+        self.set_levels(&menucover::read());
+    }
+
+    fn set_levels(&mut self, covers: &[Cover]) {
+        for bar in &self.bars {
+            let level = self.bar_level(&bar.display, covers);
+            if bar.window.panel.level() == level {
+                continue;
+            }
+            bar.window.panel.setLevel(level);
+            // After the bar, so that it stays over it
+            if let Some(peek) = self.peek.as_ref().filter(|p| p.display == bar.display.id) {
+                peek.window.panel.setLevel(level);
+            }
+        }
     }
 
     fn bar_frame(&self, d: &DisplayInfo) -> CGRect {
@@ -1207,7 +1237,7 @@ impl App {
             changed |= !keep;
             keep
         });
-        let level = self.bar_level();
+        let covers = menucover::read();
         for d in displays {
             let frame = self.bar_frame(&d);
             match self.bars.iter_mut().find(|b| b.display.id == d.id) {
@@ -1215,7 +1245,6 @@ impl App {
                     if bar.display != d || bar.window.panel.frame() != frame || !bar.window.panel.isVisible() {
                         bar.surface.set_scale(d.scale);
                         bar.window.set_frame(frame);
-                        bar.window.panel.setLevel(level);
                         bar.window.show();
                         bar.display = d;
                         changed = true;
@@ -1224,6 +1253,7 @@ impl App {
                 None => {
                     let mut surface = Surface::new(d.scale, self.theme.highlight);
                     surface.animate = false;
+                    let level = self.bar_level(&d, &covers);
                     let window = Window::new(self.mtm, SurfaceId::Bar(d.id), frame, level, &surface.root, Backdrop::None, 0.0);
                     window.show();
                     self.bars.push(Bar { display: d, window, surface, items: HashMap::new(), fit: Vec::new(), forms: HashMap::new(), center: None, lean: None, spare: 0.0, center_compact: false, tree: Node::default(), peek_pill: None, island: None, island_spare: [0.0; 2] });
@@ -1231,6 +1261,7 @@ impl App {
                 }
             }
         }
+        self.set_levels(&covers);
         if changed {
             self.dirty = true;
         }
@@ -2063,8 +2094,9 @@ impl App {
         }
         let Some((_, frame, shape, room)) = self.peek_tree(widget, display, None, stage, None) else { return };
         self.drop_peek();
-        let level = self.bar_level();
         let Some(bar) = self.bars.iter_mut().find(|b| b.display.id == display) else { return };
+        // Over the bar, wherever that is now (see `follow_cover`)
+        let level = bar.window.panel.level();
         // The bar's highlight goes with its pill: the peek has its own, on the notch's black for
         // an island
         bar.surface.set_hover(None, None);

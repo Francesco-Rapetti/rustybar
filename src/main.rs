@@ -17,6 +17,7 @@ mod ipc;
 mod keymap;
 mod leveldb;
 mod lua;
+mod menucover;
 mod mock;
 mod net;
 mod palette;

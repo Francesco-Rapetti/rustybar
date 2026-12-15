@@ -66,6 +66,9 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   L'ordine dice cosa conta meno: quando un passo serve comunque, quelli prima tornano indietro se
   lo spazio basta, dal più importante (`Given`: livello e passi risparmiati) (lo usa
   `App::bar_tree`, che disegna una forma solo quando serve misurarla).
+- `menucover.rs`: su macOS 27 la finestra trasparente che MenuBarAgent tiene sulla riga della barra
+  dei menu mentre è nascosta, e che si prende il mouse: la barra le sta sopra finché c'è
+  (`App::follow_cover`, `bar_level`), vedi Stato.
 - `surface.rs`, `ui/` (`node.rs` albero dichiarativo, `layout.rs` flexbox, `render.rs` diff dei
   layer con animazioni implicite), `gfx.rs` (testo, SF Symbols e icone in bitmap, più i simboli
   che SF Symbols non ha, disegnati lì su pixel interi: `magictrackpad.fill`, `magickeyboard.fill`,
@@ -1698,6 +1701,31 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   (notch, 1800 pt), con un non letto di Mail nella barra, `home` e `system` vanno nella `⋯` e
   `claude` resta: per l'utente va bene così, `home` non va in `keep`. Da provare: i due controlli
   nella finestra delle impostazioni (non aperta).
+- macOS 27: la barra si vedeva ma non prendeva più né clic né mouse (l'utente il 15/12/2026, appena
+  aggiornato a 27.3). Con la barra dei menu nascosta, `MenuBarAgent` tiene ora sulla sua riga una
+  finestra trasparente a livello 25 (`NSStatusWindowLevel`), larga quanto lo schermo e alta 39, che
+  aspetta il mouse al bordo alto: sta sopra la barra (livello 20) e si prende tutto. Visto con
+  `NSWindow.windowNumber(at:)`, che dice quale finestra prende il mouse in un punto. Appena il menu
+  comincia a scendere quella finestra è distrutta (il menu è a 24, finestra di Window Server), e ne
+  nasce una nuova quando comincia a risalire. `menucover.rs`: la barra (e il peek o l'isola
+  cresciuta) sta un livello sopra di lei finché c'è, e a 20 quando non c'è, così il menu le scende
+  ancora sopra; torna su 0,3 s dopo che la finestra nuova è nata, se no taglierebbe il menu che
+  risale. Niente polling: `SLSRegisterNotifyProc` di SkyLight, eventi 1325 (finestra creata) e 1326
+  (distrutta), con spazio (8 byte) e numero della finestra (4), consegnati solo dal run loop di
+  AppKit (un `RunLoop` nudo non li riceve); per ogni finestra creata da un'app si guarda solo quella.
+  I banner delle notifiche ora stanno a 23, in una finestra a tutto schermo, disegnati sotto la riga:
+  la barra a 26 non li copre. Prima di macOS 27 la finestra non c'è e non cambia niente. Provato:
+  test; barra di prova coi dati finti nella riga vera con una finestra finta (un binario chiamato
+  `MenuBarAgent`, pannello a livello 25 che nasce e sparisce): livello 26, 20, 26, e un clic che apre
+  il popup dell'orologio; 24 MB, 0,15% CPU, 0 processi in 20 s. Imparato: con un altro utente sullo
+  schermo (cambio rapido utente) la sessione resta su uno schermo virtuale ` (AirPlay)` senza notch
+  né barra dei menu: lì `kCGSSessionOnConsoleKey` è 0, e gli eventi del mouse di una prova vanno
+  mandati con `cgSessionEventTap`. Sulla barra vera dal 15/12/2026, 13:23 (HEAD `77d293f` più solo
+  questo lavoro), provata lì con la finestra vera di macOS, sullo schermo col notch: clic
+  sull'orologio (popup aperto e chiuso), mouse al bordo alto (barra a 20, il menu le scende sopra
+  intero), mouse via (di nuovo a 26 a menu risalito); 33 MB in 2 processi, 0,47% CPU, 0 processi in
+  36 s. Da provare: il menu quando il mouse tocca il bordo alto sull'isola, che arriva fino a y 0
+  (non c'era musica); più schermi; la barra dei menu sempre visibile.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
