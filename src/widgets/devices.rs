@@ -890,8 +890,9 @@ fn kind_icon(kind: Kind) -> &'static str {
     }
 }
 
-/// The SF Symbol of an accessory: Apple's Magic Mouse, Trackpad and Keyboard their own (by
-/// Apple's vendor ID, or the name if it hasn't one; the last two drawn by `gfx`), glasses that play
+/// The symbol of an accessory: Apple's Magic Mouse, Trackpad and Keyboard their own (by Apple's
+/// vendor ID, or the name if it hasn't one; the last two drawn by `gfx`), and Samsung's Galaxy
+/// Buds4 Pro theirs (by the name: macOS has no vendor for them; drawn too), glasses that play
 /// sound (a `Headset` for macOS) glasses, headphones with two parts earbuds, else its category's.
 fn icon(category: &str, name: &str, maker: Maker, earbuds: bool) -> &'static str {
     let (c, n) = (category.to_lowercase(), name.to_lowercase());
@@ -901,6 +902,9 @@ fn icon(category: &str, name: &str, maker: Maker, earbuds: bool) -> &'static str
     }
     if n.contains("glasses") || n.contains("ray-ban") {
         return "eyeglasses";
+    }
+    if n.contains("buds4 pro") {
+        return "galaxybuds4.pro";
     }
     match kind_of(category) {
         Kind::Mouse if magic("mouse") => return "magicmouse.fill",
@@ -1166,6 +1170,7 @@ mod tests {
         assert_eq!(icon("Trackpad", "Studio Trackpad", other, false), "rectangle.and.hand.point.up.left.fill");
         assert_eq!(icon("Headset", "Aurora Buds", other, false), "headphones");
         assert_eq!(icon("Headphone", "Aurora Buds", other, true), "earbuds");
+        assert_eq!(icon("Headset", "Buds4 Pro di Anna", other, false), "galaxybuds4.pro");
         assert_eq!(icon("Game Controller", "Arcade Pad", other, false), "gamecontroller.fill");
         assert_eq!(icon("", "Tag", other, false), "battery.75percent");
         // Apple's, by its vendor ID even when renamed, or by the name

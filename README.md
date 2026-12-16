@@ -641,8 +641,8 @@ neither that nor the permission for the Dock, a yellow `!`.
 The `devices` widget isn't in the default layout: add it where you like. Its pill shows the
 connected devices that run low (`low`, 20% by default), the kinds of `pinned` always (`pinned =
 ["mouse", "keyboard", "controller"]`; a trackpad is a mouse), or every connected one with
-`always = true`. Each has its kind (Apple's Magic Mouse, Trackpad and Keyboard and glasses that
-play sound their own), a short name (the model without its owner and maker: *Naga*,
+`always = true`. Each has its kind (Apple's Magic Mouse, Trackpad and Keyboard, the
+Galaxy Buds4 Pro and glasses that play sound their own), a short name (the model without its owner and maker: *Naga*,
 *Azoth*, *MX Master 4*, *Magic Trackpad*; or yours, `names = { "Razer Naga V2 Pro" = "Desk"
 }`), a small bar and the level: green above half, yellow down to a quarter, orange down to a
 tenth, then red, the number in that color from yellow down; a bolt while it charges. Earbuds show

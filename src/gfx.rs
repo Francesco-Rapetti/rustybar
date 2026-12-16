@@ -359,10 +359,10 @@ fn symbol_image(name: &str, size: f64, weight: Weight) -> Option<Retained<NSImag
 /// `laptopcomputer+speaker.wave.2.fill+mic.fill` is a symbol with badges: the others, small, at
 /// its bottom right, cut out of it with a gap around them (a Mac that plays and records).
 ///
-/// `magictrackpad.fill`, `magickeyboard.fill`, `printer3d.fill` and `compose` aren't SF Symbols:
-/// they're drawn here (see `drawn_symbol`), without badges. Nor is `battery.number@72`, a battery
-/// with its charge written in it, nor `battery.number@72+bolt.fill`, with a symbol after the number
-/// (see `numbered_battery`).
+/// `magictrackpad.fill`, `magickeyboard.fill`, `galaxybuds4.pro`, `printer3d.fill` and `compose`
+/// aren't SF Symbols: they're drawn here (see `drawn_symbol`), without badges. Nor is
+/// `battery.number@72`, a battery with its charge written in it, nor `battery.number@72+bolt.fill`,
+/// with a symbol after the number (see `numbered_battery`).
 pub fn symbol(name: &str, size: f64, weight: Weight, color: Rgba, scale: f64) -> Option<Bitmap> {
     let key = Key::Symbol(name.to_string(), (size * 100.0) as u32, weight, color.key(), (scale * 100.0) as u32);
     cached(key, || {
@@ -435,16 +435,18 @@ type Draw = fn(&CGContext, f64, Weight);
 /// The symbols SF Symbols doesn't have, drawn in the style of its `magicmouse.fill` and about as
 /// big as a symbol of `size` points: Apple's Magic Trackpad, a pad with the Apple logo cut out low
 /// as on the mouse, and Magic Keyboard, with its half-height function keys and the arrows as an
-/// inverted T; a 3D printer, a gantry on two legs, with the head on its rail over what it prints
+/// inverted T; Samsung's Galaxy Buds4 Pro, with their flat stems in front and the heads, fainter,
+/// behind them; a 3D printer, a gantry on two legs, with the head on its rail over what it prints
 /// on the bed; and the sign of the compose key, a ring with a bar that comes in from the left to
-/// its middle (⎄ in Unicode, which no font draws readably at the size of the bar). On whole pixels, so they stay sharp on a screen at 1x too: the unit is `size / 14`
-/// rounded to pixels, and every key is a whole number of units (2 wide, 1 apart). Their unit, size
-/// and how to draw them.
+/// its middle (⎄ in Unicode, which no font draws readably at the size of the bar). On whole
+/// pixels, so they stay sharp on a screen at 1x too: the unit is `size / 14` rounded to pixels, and
+/// every key is a whole number of units (2 wide, 1 apart). Their unit, size and how to draw them.
 fn drawn_symbol(name: &str, size: f64, scale: f64) -> Option<(f64, f64, f64, Draw)> {
     let u = (size / 14.0 * scale).round().max(1.0) / scale;
     match name {
         "magictrackpad.fill" => Some((u, 17.0 * u, 12.0 * u, magic_trackpad)),
         "magickeyboard.fill" => Some((u, 21.0 * u, 14.0 * u, magic_keyboard)),
+        "galaxybuds4.pro" => Some((u, 17.0 * u, 13.0 * u, galaxy_buds)),
         "printer3d.fill" => Some((u, 16.0 * u, 15.0 * u, printer_3d)),
         "compose" => Some((u, 12.0 * u, 9.0 * u, compose_sign)),
         _ => None,
@@ -523,6 +525,42 @@ fn magic_trackpad(ctx: &CGContext, u: f64, weight: Weight) {
     let place = NSRect::new(CGPoint::new(8.5 * u - width / 2.0, 3.7 * u - height / 2.0), CGSize::new(width, height));
     logo.drawInRect_fromRect_operation_fraction(place, NSRect::ZERO, objc2_app_kit::NSCompositingOperation::DestinationOut, 1.0);
     NSGraphicsContext::restoreGraphicsState_class();
+}
+
+/// The two tones tell the stems from the heads: at 14 pixels there's no room for the gap that SF
+/// Symbols leaves between the parts of its earbuds.
+fn galaxy_buds(ctx: &CGContext, u: f64, _: Weight) {
+    // The right one, in units from the bottom of its inner edge; the left one is its mirror image
+    for (edge, side) in [(9.5, 1.0), (7.5, -1.0)] {
+        let path = CGMutablePath::new();
+        let at = |x: f64, y: f64| ((edge + side * x) * u, y * u);
+        let curve = |a: (f64, f64), b: (f64, f64), to: (f64, f64)| {
+            let (a, b, to) = (at(a.0, a.1), at(b.0, b.1), at(to.0, to.1));
+            unsafe { CGMutablePath::add_curve_to_point(Some(&path), ptr::null(), a.0, a.1, b.0, b.1, to.0, to.1) };
+        };
+        // The head: an egg leaning outwards, its tip down and out
+        let top = at(3.1, 13.0);
+        unsafe { CGMutablePath::move_to_point(Some(&path), ptr::null(), top.0, top.1) };
+        curve((5.4, 13.0), (7.5, 11.2), (7.5, 9.0));
+        curve((7.5, 7.2), (6.6, 5.7), (4.9, 5.7));
+        curve((2.6, 5.7), (0.0, 7.7), (0.0, 9.8));
+        curve((0.0, 11.6), (1.3, 13.0), (3.1, 13.0));
+        CGContext::set_fill_color_with_color(Some(ctx), Some(&Rgba(0.0, 0.0, 0.0, 0.65).cg()));
+        CGContext::add_path(Some(ctx), Some(&path));
+        CGContext::fill_path(Some(ctx));
+        // The stem, flat and three units wide, round at the bottom
+        let x = edge + side * 3.0 - 1.5;
+        CGContext::set_fill_color_with_color(Some(ctx), Some(&Rgba(0.0, 0.0, 0.0, 1.0).cg()));
+        rounded(ctx, x * u, 0.0, 3.0 * u, 12.0 * u, 1.5 * u);
+        CGContext::fill_path(Some(ctx));
+        rounded(ctx, x * u, 6.0 * u, 3.0 * u, 6.0 * u, 0.8 * u);
+        CGContext::fill_path(Some(ctx));
+        // The microphone near its top, a hole
+        CGContext::set_blend_mode(Some(ctx), CGBlendMode::Clear);
+        rounded(ctx, (x + 1.0) * u, 10.0 * u, u, u, 0.5 * u);
+        CGContext::fill_path(Some(ctx));
+        CGContext::set_blend_mode(Some(ctx), CGBlendMode::Normal);
+    }
 }
 
 fn compose_sign(ctx: &CGContext, u: f64, _: Weight) {
@@ -659,6 +697,25 @@ mod tests {
             };
             assert!(middle(80).iter().any(|&a| a < 60));
             assert!(middle(5).iter().any(|&a| a > 200));
+        }
+    }
+
+    #[test]
+    fn draws_the_galaxy_buds() {
+        for scale in [1.0, 2.0] {
+            let (u, w, h, draw) = drawn_symbol("galaxybuds4.pro", 14.0, scale).unwrap();
+            let ctx = bitmap_context(w, h, scale).unwrap();
+            draw(&ctx, u, Weight::Semibold);
+            let (a, width) = alphas(&finish(&ctx, w, h).unwrap(), scale);
+            let at = |x: f64, y: f64| a[(y * scale) as usize * width + (x * scale) as usize];
+            // From the top left: the head, fainter than the stem; the microphone in it; between the two
+            assert!((150..180).contains(&at(1.5, 4.5)), "{}", at(1.5, 4.5));
+            assert_eq!((at(4.5, 8.5), at(8.5, 4.5)), (255, 0));
+            assert!(at(4.5, 2.5) < 90, "{}", at(4.5, 2.5));
+            // One mirrors the other
+            for row in a.chunks(width) {
+                assert!(row.iter().zip(row.iter().rev()).all(|(l, r)| l.abs_diff(*r) <= 2), "{row:?}");
+            }
         }
     }
 }

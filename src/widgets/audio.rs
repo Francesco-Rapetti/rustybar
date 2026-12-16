@@ -520,6 +520,9 @@ fn icon(output: bool, badges: Badges, transport: Transport, kind: Type, name: &s
         "airpods.pro"
     } else if name.contains("AirPods") {
         "airpods"
+    } else if name.contains("Buds4 Pro") {
+        // "Galaxy Buds4 Pro (XXXX)", or the name the phone gave them
+        "galaxybuds4.pro"
     } else if name.contains("Buds") {
         "headphones"
     } else if transport == Transport::Virtual {
@@ -1182,6 +1185,9 @@ mod tests {
         assert_eq!(icon(true, Badges::Speaker, Transport::Builtin, Type::Headphones, "External Headphones"), "headphones");
         assert_eq!(icon(false, Badges::Microphone, Transport::Builtin, Type::Headset, "External Microphone"), "headset");
         assert_eq!(icon(true, Badges::Speaker, Transport::Bluetooth, Type::Unknown, "AirPods Pro"), "airpods.pro");
+        assert_eq!(icon(true, Badges::Both, Transport::Bluetooth, Type::Headset, "Galaxy Buds4 Pro (A1B2)"), "galaxybuds4.pro");
+        assert_eq!(icon(false, Badges::Microphone, Transport::Bluetooth, Type::Headset, "Buds4 Pro di Anna"), "galaxybuds4.pro");
+        assert_eq!(icon(true, Badges::Speaker, Transport::Bluetooth, Type::Headset, "Aurora Buds"), "headphones");
         assert_eq!(icon(false, Badges::Microphone, Transport::Bluetooth, Type::Headset, "Headset"), "headset");
         assert_eq!(icon(true, Badges::Speaker, Transport::Bluetooth, Type::Speaker, "Boom"), "hifispeaker");
         assert_eq!(battery_symbol(90), "battery.100");

@@ -72,7 +72,7 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
 - `surface.rs`, `ui/` (`node.rs` albero dichiarativo, `layout.rs` flexbox, `render.rs` diff dei
   layer con animazioni implicite), `gfx.rs` (testo, SF Symbols e icone in bitmap, più i simboli
   che SF Symbols non ha, disegnati lì su pixel interi: `magictrackpad.fill`, `magickeyboard.fill`,
-  `printer3d.fill`;
+  `galaxybuds4.pro`, `printer3d.fill`;
   con cache a due
   generazioni ripulita dopo ogni render, e del tutto quando un popup si chiude, insieme alle pagine
   libere di malloc), `theme.rs`, `palette.rs` (i colori di un'immagine in Oklab e un tema fatto
@@ -1790,6 +1790,18 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   scende a ~84). Sulla barra vera dal 16/12/2026, 9:59 (HEAD `c9dc42d` più solo questo lavoro): 24
   widget pronti, primo frame 52 ms, 32 MB in 2 processi, 0,73% CPU nel primo minuto, 0 processi in
   30 s; nel popup la rete connessa col nome. Un nome accorciato lì non si è ancora visto.
+- Icona delle Galaxy Buds4 Pro (l'utente il 16/12/2026: «vorrei che le buds pro 4 avessero la loro
+  icona, come in simplebar»: intesa la SketchyBar dei dotfiles). Lì era una foto di Samsung
+  schiarita, fuori da git; qui è un simbolo disegnato, `galaxybuds4.pro` (`gfx::galaxy_buds`, la
+  sagoma misurata sulla foto), che prende i colori del tema e del dispositivo in uso come gli altri.
+  Due toni: stelo pieno col foro del microfono, testa a 0,65; a 1x non c'è posto per lo stacco che
+  SF Symbols lascia fra le parti. Riconosciute da `Buds4 Pro` nel nome, come in SketchyBar, in
+  `audio` (pill, uscita e ingresso, Bluetooth) e in `devices`; le altre Buds restano cuffie. Provata
+  coi dati finti sulla barra di prova (pill e i due popup): 17 MB, 0% CPU, 0 processi in 20 s. A 1x
+  vista solo disegnata in un test, non su uno schermo. Sulla barra vera dal 16/12/2026, 12:01 (HEAD
+  `06358a0` più solo questo lavoro): 24 widget pronti, l'icona nella pill di `devices` con le Buds
+  vere; primo frame 65 ms, 31 MB in 2 processi, 0,73% CPU nel primo minuto, 0 processi in 30 s. Lì
+  `audio` era nella `⋯`: nella sua pill con le Buds vere non vista.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
