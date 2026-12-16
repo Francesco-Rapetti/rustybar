@@ -1741,7 +1741,8 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   lavoro): 24 widget pronti, `battery` da 83 a 47 pt, il 46% si legge; primo frame 38 ms, 32 MB in
   2 processi, 0,70% CPU nel primo minuto, 0 processi in 30 s. Il crash report di quel momento
   (`Launch Constraint Violation`, come alle 13:23) è il primo riavvio dopo aver sostituito l'app:
-  launchd la rilancia da sé. Da provare: gli schermi a 1x, la carica dal vero (fulmine e spina).
+  launchd la rilancia da sé. Il fulmine in carica visto lì alle 16:11. Da provare: gli schermi a
+  1x, la spina (collegata e ferma).
 - Permesso Accessibilità su macOS 27.3 (l'utente il 15/12/2026, dopo le note di AeroSpace 0.22.2,
   che cambia solo questo). Apple l'ha diviso: "Accessibilità" ora è per le app assistive (entitlement
   di Apple), le altre stanno in "Ignora protezioni di sistema e app" ("System & App Protection
@@ -1758,8 +1759,11 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   senza permesso (e senza la chiamata che la registra fra le richieste): log, finestra, `Apri
   Impostazioni` che apre l'elenco, riga nel popup di `notifications`, pagina Compose, barra che
   risponde con la finestra aperta; col bundle id vero, dalla barra di prova: permesso riconosciuto,
-  nessuna finestra, 15 MB, 0,15% CPU, 0 processi in 20 s. Non sulla barra vera. Da provare: dare il
-  permesso da zero (RustyBar nelle "Richieste recenti", il tasto Compose che parte da solo: la
+  nessuna finestra, 15 MB, 0,15% CPU, 0 processi in 20 s. Sulla barra vera dal 15/12/2026, 16:09
+  (HEAD `9f9a442`): 24 widget pronti, permesso riconosciuto (tasto Compose acceso, `msg caret`
+  risponde), nessuna finestra; primo frame 42 ms, 30 MB in 2 processi, 0,30% CPU, 0 processi in
+  30 s; al riavvio il solito `Launch Constraint Violation`, una volta. Da provare: dare il permesso
+  da zero (RustyBar nelle "Richieste recenti", il tasto Compose che parte da solo: la
   notifica `com.apple.accessibility.api` è ancora nel pannello di Impostazioni), darlo solo per alcune
   app, la finestra su macOS prima di 27.3 (lì resta quella di macOS).
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
