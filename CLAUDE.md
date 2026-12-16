@@ -1766,6 +1766,21 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   da zero (RustyBar nelle "Richieste recenti", il tasto Compose che parte da solo: la
   notifica `com.apple.accessibility.api` è ancora nel pannello di Impostazioni), darlo solo per alcune
   app, la finestra su macOS prima di 27.3 (lì resta quella di macOS).
+- `network` senza il nome della rete su macOS 27.3 (l'utente il 15/12/2026, appena aggiornato): la
+  pill diceva solo `Wi-Fi`, senza banda, e nel popup nessuna rete era `Connessa`. Il nome veniva da
+  `CachedScanRecord` in `State:/Network/Interface/en0/AirPort`, che su 27.3 non c'è più; tutto il
+  resto è oscurato (`SSID` un byte zero, `SSID_STR` vuoto, `<redacted>` da `ipconfig getsummary` e
+  `system_profiler`, `networksetup -getairportnetwork` dice di non essere connesso). Ora, senza il
+  record, nome e banda da CoreWLAN (`current`: `CWInterface.ssid`, che vuole il permesso Posizione;
+  la banda no), letti in `read_state` agli stessi eventi; appena il permesso arriva si rilegge.
+  Provato coi dati veri sulla barra di prova: nome e banda all'avvio, rete connessa in cima
+  all'elenco, nome nel riquadro; 16 MB, 0% CPU, 0 processi in 20 s; una copia col bundle id diverso,
+  senza permesso: `Wi-Fi` con la banda, nessuna richiesta. Sulla barra vera dal 16/12/2026, 9:32
+  (HEAD `9f9a442` più solo questo lavoro), durante una chiamata di Meet, ritrovata dopo 2 s: 24
+  widget pronti, primo frame 65 ms, 34 MB in 2 processi, 0,96% CPU nel primo minuto, 0 processi in
+  30 s. Lì, con l'isola della chiamata, `network` è compatto: icona e banda, senza nome (una pill
+  intera con un nome lungo prende ~250 pt, 78 da compatta). Da provare: la pill intera sulla barra
+  vera senza chiamata, il passaggio da una rete all'altra, dare il permesso da zero.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

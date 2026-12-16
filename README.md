@@ -121,7 +121,7 @@ RustyBar asks for each permission the first time a widget needs it:
 | Permission | Widget | For |
 | --- | --- | --- |
 | Calendars | `events` | Today's events (at start) |
-| Location | `network` | The nearby Wi-Fi networks and joining them (when its popup opens); the name of the current network doesn't need it |
+| Location | `network` | The nearby Wi-Fi networks and joining them, and on macOS 27 the name of the current network (when its popup opens); without it the bar says just `Wi-Fi` there |
 | Bluetooth | `audio` | Connecting and disconnecting headphones and speakers (on the first click) |
 | System & App Protection Override (Accessibility before macOS 27.3) | `notifications`, `now_playing`, `whatsapp`, `deck`, the compose key | The Dock badges (at start, only with `apps`); without it a yellow `!` shows, whose popup opens the list, and the rest of the widget works. Reading and controlling Slack, Teams and WhatsApp calls (asked from the call's controls). Sending a reply and marking a chat read through WhatsApp's window. Guitar Pro's commands. Reading the keyboard for the [compose key](#compose-key), only when it's turned on. See [below](#system--app-protection-override) |
 | Data of other apps | `whatsapp` | Reading WhatsApp's chats from its app's folder: macOS asks each time the bar starts, unless RustyBar has Full Disk Access; without it a yellow `!` shows, whose popup says how to be asked again (`tccutil reset SystemPolicyAppData io.github.francesco-rapetti.rustybar`, or Full Disk Access) |

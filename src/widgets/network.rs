@@ -24,9 +24,10 @@
 //! details are open every 5 seconds a ping to the router (ICMP, without privileges). The public
 //! IP, its provider and the latency to the internet (the TCP handshake of that request) come from
 //! one `curl` to ipinfo.io when the details are first open in a popup.
-//! The network name comes from the last scan record the store keeps, as macOS gives it to CoreWLAN
-//! only with the Location permission, which the list of nearby networks needs: RustyBar asks for
-//! it the first time the popup opens.
+//! The network name comes from the last scan record the store keeps, or from CoreWLAN where the
+//! store has none, as on macOS 27. macOS gives names to CoreWLAN only with the Location permission,
+//! which the list of nearby networks needs too: RustyBar asks for it the first time the popup
+//! opens, and without it the bar says just Wi-Fi.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
@@ -645,6 +646,8 @@ impl Network {
         if status != 0 {
             self.permission = Permission::Unknown;
             self.ask_location(cx);
+            // The name of the network may need it
+            self.read(cx);
             cx.redraw();
             return;
         }
@@ -1407,11 +1410,9 @@ fn read_state() -> State {
 
     if let Some(device) = &s.wifi_device {
         s.wifi_power = unsafe { CWWiFiClient::sharedWiFiClient().interface() }.is_some_and(|i| unsafe { i.powerOn() });
-        if addresses.contains_key(device)
-            && let Some((ssid, band)) = dict(store, &format!("State:/Network/Interface/{device}/AirPort")).and_then(|d| scan_record(&d))
-        {
-            s.ssid = Some(ssid).filter(|x| !x.is_empty());
-            s.band = band;
+        if addresses.contains_key(device) {
+            let record = dict(store, &format!("State:/Network/Interface/{device}/AirPort")).and_then(|d| scan_record(&d)).unwrap_or_default();
+            (s.ssid, s.band) = if record.0.is_some() { record } else { current() };
         }
     }
     unsafe { CFRelease(store) };
@@ -1419,15 +1420,15 @@ fn read_state() -> State {
 }
 
 /// The network name and band from the last scan record the store keeps: macOS redacts the name
-/// everywhere else since 14.4, unless an app may use the location.
-fn scan_record(airport: &Dict) -> Option<(String, Option<String>)> {
+/// everywhere else since 14.4, unless an app may use the location. macOS 27 keeps no record.
+fn scan_record(airport: &Dict) -> Option<(Option<String>, Option<String>)> {
     let data = airport.objectForKey(ns_string!("CachedScanRecord"))?.downcast::<NSData>().ok()?;
     let unarchiver = unsafe { NSKeyedUnarchiver::initForReadingFromData_error(NSKeyedUnarchiver::alloc(), &data) }.ok()?;
     unsafe { unarchiver.setRequiresSecureCoding(false) };
     let root = unsafe { unarchiver.decodeObjectForKey(objc2_foundation::NSKeyedArchiveRootObjectKey) }?;
     unsafe { unarchiver.finishDecoding() };
     let record = as_dict(root)?;
-    let ssid = string_of(&record, "SSID_STR").unwrap_or_default();
+    let ssid = string_of(&record, "SSID_STR").filter(|s| !s.is_empty());
     let number = |k: &str| record.objectForKey(&NSString::from_str(k)).and_then(|o| o.downcast::<NSNumber>().ok()).map(|n| n.longLongValue()).unwrap_or(0);
     let (flags, channel) = (number("CHANNEL_FLAGS"), number("CHANNEL"));
     // As in the Apple80211 headers; the channel alone can't tell 6 GHz
@@ -1445,6 +1446,13 @@ fn scan_record(airport: &Dict) -> Option<(String, Option<String>)> {
         ""
     };
     Some((ssid, Some(band.to_string()).filter(|b| !b.is_empty())))
+}
+
+/// The network name, only with the Location permission, and the band from CoreWLAN.
+fn current() -> (Option<String>, Option<String>) {
+    let Some(iface) = interface() else { return (None, None) };
+    let ssid = unsafe { iface.ssid() }.map(|s| s.to_string()).filter(|s| !s.is_empty());
+    (ssid, Some(band_of(unsafe { iface.wlanChannel() }.as_deref())).filter(|b| !b.is_empty()))
 }
 
 // While the popup is open: the counters, the link, the ping and the public side
