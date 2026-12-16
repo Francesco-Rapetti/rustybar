@@ -1,6 +1,6 @@
-//! The connection: in the bar the VPN, then the Wi-Fi network and its band, or Ethernet, or why
-//! there's no connection (the icon yellow or red). The popup is a dashboard of tiles, the switches
-//! and the networks on top and the metrics under them:
+//! The connection: in the bar the VPN, then the Wi-Fi network (a long name cut short, the popup has
+//! it whole) and its band, or Ethernet, or why there's no connection (the icon yellow or red). The
+//! popup is a dashboard of tiles, the switches and the networks on top and the metrics under them:
 //!
 //! - Wi-Fi, with ↻ for a new scan and its switch, then the nearby networks as tiles, the known
 //!   ones first and the current one at the top, with band and security; a click joins one.
@@ -63,6 +63,9 @@ const LINE: f64 = 50.0;
 const NEARBY: f64 = 48.0;
 /// The row that opens the details.
 const DISCLOSURE: f64 = 26.0;
+/// The widest name of a network in the pill: a long one would turn the pill compact, without any
+/// name, where a part of it still fits.
+const NAME: f64 = 110.0;
 /// Seconds of traffic in the graphs, a bar each.
 const BARS: usize = 30;
 const GRAPH: f64 = 24.0;
@@ -1013,7 +1016,8 @@ impl Widget for Network {
         };
         let mut children = vec![Node::symbol(icon, th.icon_size, Weight::Semibold, color).key("icon")];
         if !rx.compact {
-            children.push(Node::text(name, th.font(), th.text).key("name"));
+            let name = Node::text(name, th.font(), th.text).key("name");
+            children.push(if s.on_wifi() { name.max_width(NAME) } else { name });
         }
         if s.on_wifi()
             && let Some(band) = &s.band

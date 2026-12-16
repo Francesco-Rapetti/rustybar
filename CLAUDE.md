@@ -1779,8 +1779,17 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   (HEAD `9f9a442` più solo questo lavoro), durante una chiamata di Meet, ritrovata dopo 2 s: 24
   widget pronti, primo frame 65 ms, 34 MB in 2 processi, 0,96% CPU nel primo minuto, 0 processi in
   30 s. Lì, con l'isola della chiamata, `network` è compatto: icona e banda, senza nome (una pill
-  intera con un nome lungo prende ~250 pt, 78 da compatta). Da provare: la pill intera sulla barra
-  vera senza chiamata, il passaggio da una rete all'altra, dare il permesso da zero.
+  intera con un nome lungo prende ~250 pt, 78 da compatta). Da provare: il passaggio da una rete
+  all'altra, dare il permesso da zero.
+  Poi (chiesto dall'utente lo stesso giorno) il nome nella pill è lungo al massimo 110 pt (`NAME`,
+  come i nomi di `devices`), intero nel popup: con un nome finto lungo quanto quello di casa da 249
+  a 193 pt. Provato coi dati finti sulla barra di prova (12 MB, 0% CPU, 0 processi in 15 s) e con la
+  config e i dati veri sul MacBook: senza un evento in `events` la rete è intera, con un evento
+  resta compatta, anche col nome corto (destra: 774 pt). `[displays] keep` con `network` lì non
+  basta: un evento di tutto il giorno ha il titolo anche da compatto (159 pt; uno con l'orario
+  scende a ~84). Sulla barra vera dal 16/12/2026, 9:59 (HEAD `c9dc42d` più solo questo lavoro): 24
+  widget pronti, primo frame 52 ms, 32 MB in 2 processi, 0,73% CPU nel primo minuto, 0 processi in
+  30 s; nel popup la rete connessa col nome. Un nome accorciato lì non si è ancora visto.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a
