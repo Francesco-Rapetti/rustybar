@@ -1219,8 +1219,13 @@ impl App {
         }
     }
 
+    /// The window of a screen's bar: as tall as the bar, and with a notch at least as an island
+    /// that goes below it (see `Rx::island_line`).
     fn bar_frame(&self, d: &DisplayInfo) -> CGRect {
-        let h = self.config.bar.height;
+        let h = match d.notch {
+            Some(_) => self.config.bar.height.max(d.notch_height + widgets::UNDER_NOTCH),
+            None => self.config.bar.height,
+        };
         let f = d.frame;
         CGRect::new(
             CGPoint::new(f.origin.x, f.origin.y + f.size.height - h - self.config.bar.offset),
@@ -2497,6 +2502,12 @@ impl App {
         let mut top = node;
         top.key = Some("top".into());
         top.layer = None;
+        // A line along the bottom of the island would cross the shape grown, as a pill's: it fades
+        // as it grows. At rest it's where the bar has it, past the curves this one doesn't have
+        if grown.is_some() {
+            top.style.trace = None;
+        }
+        top.style.radius += ear;
         top.style.notch = None;
         top.style.background = None;
         top.style.opacity = 1.0;

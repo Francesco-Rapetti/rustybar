@@ -823,7 +823,7 @@ hover = true   # under the mouse it grows with a row for each thing
 
 At rest the island shows the first thing Halo sends, the most urgent: its symbol and its name left
 of the notch, its time and `+1` for the others right of it, a line along the bottom as long as how
-far it has got. While something plays the music keeps the notch and Halo's first thing is a mark
+far it has got (with one the island goes 3 points below the notch, which would hide it). While something plays the music keeps the notch and Halo's first thing is a mark
 in its island; an urgent thing (the intercom ringing, the door open) takes the notch, and the
 music is a mark in Halo's island. Under the mouse it grows with a row for each thing (its time, its
 line, its first button); a click on one opens its card: the picture, the text, the line and every

@@ -10,7 +10,7 @@ use crate::fit::Form;
 use crate::runtime::{self, Timer};
 use crate::theme::Theme;
 use crate::gfx::Weight;
-use crate::ui::{Action, Align, Justify, Kind, Node};
+use crate::ui::{Action, Align, Justify, Kind, Node, Trace};
 
 pub mod aerospace;
 pub mod apple;
@@ -56,6 +56,10 @@ pub enum Event {
     PeekOpened,
     PeekClosed,
 }
+
+/// How far an island with a line along its bottom goes below the notch: the line, and a point of
+/// black over it (see `Rx::island_line`).
+pub const UNDER_NOTCH: f64 = 3.0;
 
 /// The room of a widget that may draw itself as an extension of the notch: one of the center
 /// group, on a screen with a notch (see `Rx::island`).
@@ -120,6 +124,18 @@ impl<'a> Rx<'a> {
             .background(crate::gfx::Rgba(0.0, 0.0, 0.0, 1.0))
             .radius(i.radius)
             .notch(i.ear)
+    }
+
+    /// `island` (see `island`) with `line` along its bottom. The notch has no pixels: a line at the
+    /// bottom of an island as tall as it shows in a screenshot, but on the screen only beside the
+    /// notch. So the island goes a little below it, for the line to pass under; what's in it stays
+    /// where it is.
+    pub fn island_line(&self, island: Node, line: Trace) -> Node {
+        let Some(i) = self.island else { return island.trace(line) };
+        let height = self.display.notch_height.max(i.height) + UNDER_NOTCH;
+        let mut node = island.height(height).trace(line);
+        node.style.padding[2] = height - i.height;
+        node
     }
 
     /// An action sent back to this widget with `name`.

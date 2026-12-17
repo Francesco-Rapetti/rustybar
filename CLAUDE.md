@@ -1683,6 +1683,20 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   «:», ma gli id di Halo ne hanno (`citofono:<id>`) e anche le azioni di Casa (`tasto:pausa`); ora
   `split_do` prende l'id più lungo tra le cose mostrate (prova `splits_a_button_back`). «Prova» non
   lo mostrava: il suo id non ha «:», e il ritorno era stato provato mandando l'azione a mano.
+  Il 17/12/2026 la linea dell'isola si vedeva solo ai lati (l'utente): stava negli ultimi 2 pt
+  dell'isola, alta quanto il notch, quindi al centro era dietro il notch fisico; negli screenshot si
+  vede intera, perché lì il notch non c'è. Ora un'isola con una linea scende 3 pt sotto il notch
+  (`Rx::island_line`, `UNDER_NOTCH`: 1 pt di nero e la linea), con simbolo e testi fermi dov'erano, e
+  su uno schermo col notch la finestra della barra è alta almeno fin lì (41 pt sul MacBook, le
+  finestre di AeroSpace cominciano a 42). La linea comincia dove finisce la curva dell'angolo (prima
+  contava dal bordo dell'orecchia e l'angolo la tagliava) e sfuma quando l'isola cresce, come nella
+  pill. Imparato: ciò che sta nell'isola fra le due ali va provato sullo schermo vero, non in uno
+  screenshot. Provato coi dati finti sulla barra di prova (`offset = 640`): linea fra 39 e 41 pt, peek,
+  notice e ritorno con la linea allo stesso posto; 16 MB, 0,25% CPU, 0 processi in 20 s. Sulla
+  barra vera dal 17/12/2026, 20:21 (HEAD `c8794d9` più solo questo lavoro), con una pulizia vera in
+  corso: isola di 41 pt, linea fra 39 e 41 anche al centro; 24 widget pronti, primo frame 44 ms, 32 MB
+  in 2 processi, 0,27% CPU, 0 processi in 30 s. Visto dall'utente sullo schermo vero: la linea si
+  vede intera.
 - `claude` sempre nella barra e logo di Home Assistant sparito (l'utente il 15/12/2026: «non si vede
   più l'icona di home assistant», «vorrei che il widget di claude fosse sempre visibile. È il widget
   più importante»). `[displays] keep` (default `["claude"]`, nella pagina Barra e in quella del

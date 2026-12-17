@@ -530,7 +530,7 @@ impl Halo {
         let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset, 0.0, 8.0).key("wing");
         let node = rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(Rgba::TRANSPARENT);
         match self.line(th, item, now) {
-            Some(line) => node.trace(line),
+            Some(line) => rx.island_line(node, line),
             None => node,
         }
     }
@@ -903,6 +903,29 @@ mod tests {
         let door = item(&format!(r#"{{"from":{},"until":{}}}"#, (now - 4.0) * 1000.0, (now + 6.0) * 1000.0));
         assert!((fraction(&door, now).unwrap() - 0.6).abs() < 1e-9);
         assert_eq!(fraction(&item(r#"{"short":"25 min"}"#), now), None);
+    }
+
+    #[test]
+    fn the_line_of_the_island_goes_under_the_notch() {
+        let theme = Theme::from_config(&crate::config::ThemeConfig::default());
+        let frame = objc2_core_foundation::CGRect::new(objc2_core_foundation::CGPoint::new(0.0, 0.0), objc2_core_foundation::CGSize::new(1512.0, 982.0));
+        let display = crate::display::DisplayInfo { id: 1, name: "Test".into(), frame, scale: 2.0, notch: Some((646.0, 866.0)), notch_height: 38.0, large: false };
+        let mut rx = Rx::new("halo", &theme, &display, crate::fit::Form::Full, false);
+        let mut halo = Halo::new(&Options::default());
+        let layout = crate::ui::Layout { scale: 2.0 };
+        // Where the island ends, where its line starts and how tall what's beside the notch is
+        let mut measure = |json: &str, height: f64| {
+            rx.island = Some(Island { notch: 220.0, height, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+            halo.state.items = vec![item(json)];
+            let n = halo.bar(&rx).expect("an island");
+            let h = layout.intrinsic(&n, None).1;
+            (h, n.style.trace.map(|t| h - t.width), n.children[0].children[0].style.height)
+        };
+        assert_eq!(measure(r#"{"progress":0.45}"#, 38.0), (41.0, Some(39.0), Some(38.0)));
+        // As tall as the notch without one
+        assert_eq!(measure(r#"{"short":"25 min"}"#, 38.0), (38.0, None, Some(38.0)));
+        // Under the notch in a bar lower than it too
+        assert_eq!(measure(r#"{"progress":0.45}"#, 30.0), (41.0, Some(39.0), Some(30.0)));
     }
 
     #[test]

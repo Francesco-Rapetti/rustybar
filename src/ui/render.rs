@@ -442,7 +442,8 @@ impl Surface {
             None => layer.setBorderWidth(0.0),
         }
         match &s.trace {
-            Some(t) => set_trace(entry, &layer, t, s.radius, s.border.map_or(0.0, |(w, _)| w), laid.w, laid.h, scale, self.animate),
+            // In a notch the straight part of the bottom starts after its curve at the top too
+            Some(t) => set_trace(entry, &layer, t, s.radius + s.notch.map_or(0.0, |n| n.ear), s.border.map_or(0.0, |(w, _)| w), laid.w, laid.h, scale, self.animate),
             None => hide_trace(entry),
         }
 
