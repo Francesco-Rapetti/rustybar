@@ -525,9 +525,11 @@ impl Halo {
         let mut right = self.time_nodes(th, item, now);
         right.extend(super::fn_keys::island_mark(th));
         right.extend(super::whatsapp::island_mark(th));
-        right.extend(super::now_playing::island_mark());
+        let music = super::now_playing::island_mark();
+        let end = if music.is_some() { if island.floating { 5.0 } else { inset } } else { island.text_end(inset) };
+        right.extend(music);
         let left = Node::row(left).gap(7.0).align(Align::Center).height(island.height).padding(0.0, 8.0, 0.0, inset).key("wing");
-        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset, 0.0, 8.0).key("wing");
+        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, end, 0.0, 8.0).key("wing");
         let node = rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(Rgba::TRANSPARENT);
         match self.line(th, item, now) {
             Some(line) => rx.island_line(node, line),
@@ -915,7 +917,7 @@ mod tests {
         let layout = crate::ui::Layout { scale: 2.0 };
         // Where the island ends, where its line starts and how tall what's beside the notch is
         let mut measure = |json: &str, height: f64| {
-            rx.island = Some(Island { notch: 220.0, height, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+            rx.island = Some(Island { notch: 220.0, height, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() });
             halo.state.items = vec![item(json)];
             let n = halo.bar(&rx).expect("an island");
             let h = layout.intrinsic(&n, None).1;
@@ -926,6 +928,32 @@ mod tests {
         assert_eq!(measure(r#"{"short":"25 min"}"#, 38.0), (38.0, None, Some(38.0)));
         // Under the notch in a bar lower than it too
         assert_eq!(measure(r#"{"progress":0.45}"#, 30.0), (41.0, Some(39.0), Some(30.0)));
+    }
+
+    #[test]
+    fn it_hangs_in_a_bar_without_a_notch() {
+        let theme = Theme::from_config(&crate::config::ThemeConfig::default());
+        let frame = objc2_core_foundation::CGRect::new(objc2_core_foundation::CGPoint::new(0.0, 0.0), objc2_core_foundation::CGSize::new(1920.0, 1080.0));
+        let display = crate::display::DisplayInfo { id: 1, name: "Test".into(), frame, scale: 1.0, notch: None, notch_height: 0.0, large: false };
+        let mut rx = Rx::new("halo", &theme, &display, crate::fit::Form::Full, false);
+        let mut halo = Halo::new(&Options::default());
+        halo.state.items = vec![item(r#"{"label":"Print","progress":0.45}"#)];
+        rx.island = Some(Island { height: 32.0, radius: 16.0, floating: true, ..Default::default() });
+        let n = halo.bar(&rx).expect("an island");
+        let shape = n.style.notch.expect("an island's shape");
+        assert!(shape.round && shape.ear == 0.0);
+        // As tall with the line as without it, its two parts side by side
+        let layout = crate::ui::Layout { scale: 1.0 };
+        assert!(n.style.trace.is_some());
+        assert_eq!(layout.intrinsic(&n, None).1, 32.0);
+        let width = |i: usize| layout.intrinsic(&n.children[i], None).0;
+        assert_eq!(width(1), 0.0);
+        assert!((layout.intrinsic(&n, None).0 - width(0) - width(2)).abs() < 1.0);
+        // A pill when the config wants no island, nothing beside another widget's
+        rx.island = None;
+        assert!(halo.bar(&rx).expect("a pill").style.notch.is_none());
+        rx.notch_island = true;
+        assert!(halo.bar(&rx).is_none());
     }
 
     #[test]

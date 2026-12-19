@@ -47,6 +47,7 @@ right = ["audio", "network", "events", "system", "battery", "clock", "notificati
 # widgets farthest from their edge switch to their compact form (icons, short times), then move
 # to the popup of a ⋯ pill at the inner end of their side
 [displays]
+island = true             # without a notch, the center widgets in a black island; false, pills
 compact_on_notch = false  # every widget compact on screens with a notch, even with room
 hide_on_notch = []        # widgets in the ⋯ popup on screens with a notch, even with room
 always_compact = []       # widgets compact on every screen

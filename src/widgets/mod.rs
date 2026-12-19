@@ -62,7 +62,8 @@ pub enum Event {
 pub const UNDER_NOTCH: f64 = 3.0;
 
 /// The room of a widget that may draw itself as an extension of the notch: one of the center
-/// group, on a screen with a notch (see `Rx::island`).
+/// group, on a screen with a notch (see `Rx::island`). Or as the island that hangs in the middle of
+/// the bar of a screen without one: there the same things are side by side in a black capsule.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Island {
     /// How wide the notch is, and how tall the island: the notch, or the bar if it's lower.
@@ -75,6 +76,22 @@ pub struct Island {
     /// there. 0 when the bar measures the least it takes.
     pub left: f64,
     pub right: f64,
+    /// It hangs in the bar, on a screen without a notch: `notch` and `ear` are 0, and it's round at
+    /// the top too. All the room beside it is in `left`.
+    pub floating: bool,
+}
+
+impl Island {
+    /// How big the picture or the icon at its left end is, and the sign of what plays at its right
+    /// one: as far from its top as from its bottom.
+    pub fn art(&self) -> f64 {
+        (self.height - if self.floating { 10.0 } else { 12.0 }).clamp(12.0, 28.0)
+    }
+
+    /// How far from its right end a text stops: farther from a round one.
+    pub fn text_end(&self, inset: f64) -> f64 {
+        if self.floating { inset.max(12.0) } else { inset }
+    }
 }
 
 /// What a widget needs to draw itself.
@@ -95,7 +112,8 @@ pub struct Rx<'a> {
     /// On a screen with a notch, for the first widget of the center group (and `fn_keys`, when
     /// none of them does): it may draw itself as an extension of the notch, with `island`, and the
     /// bar puts it around the notch. Its peek, popup and notice then grow out of it, on the
-    /// notch's black.
+    /// notch's black. On a screen without one too, unless `displays.island` is off: the island
+    /// hangs in the middle of the bar then (see `Island::floating`).
     pub island: Option<Island>,
     /// The bar of this screen has an island (see `island`), which is drawn before its sides: what
     /// the island shows needn't show again beside it (`fn_keys`).
@@ -110,7 +128,8 @@ impl<'a> Rx<'a> {
 
     /// The widget as an extension of the notch, with `left` beside it on the left and `right` on
     /// the right (see `island`): black, as tall as the notch, round at the bottom and curving into
-    /// the edge of the screen at the top. A pill with both, when it has no notch to extend.
+    /// the edge of the screen at the top; or, on a screen without one, a black capsule with both.
+    /// A pill with both, when there's no island.
     pub fn island(&self, left: Vec<Node>, right: Vec<Node>) -> Node {
         let Some(i) = self.island else {
             let mut children = left;
@@ -123,15 +142,15 @@ impl<'a> Rx<'a> {
             .padding(0.0, i.ear, 0.0, i.ear)
             .background(crate::gfx::Rgba(0.0, 0.0, 0.0, 1.0))
             .radius(i.radius)
-            .notch(i.ear)
+            .notch(i.ear, i.floating)
     }
 
     /// `island` (see `island`) with `line` along its bottom. The notch has no pixels: a line at the
     /// bottom of an island as tall as it shows in a screenshot, but on the screen only beside the
     /// notch. So the island goes a little below it, for the line to pass under; what's in it stays
-    /// where it is.
+    /// where it is. One that hangs in the bar has it along its own bottom, as a pill.
     pub fn island_line(&self, island: Node, line: Trace) -> Node {
-        let Some(i) = self.island else { return island.trace(line) };
+        let Some(i) = self.island.filter(|i| !i.floating) else { return island.trace(line) };
         let height = self.display.notch_height.max(i.height) + UNDER_NOTCH;
         let mut node = island.height(height).trace(line);
         node.style.padding[2] = height - i.height;

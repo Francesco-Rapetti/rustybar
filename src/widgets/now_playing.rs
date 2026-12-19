@@ -703,7 +703,7 @@ impl NowPlaying {
         let rx = &Rx { theme: &theme, ..*rx };
         let th = rx.theme;
         let playing = p.state == State::Playing;
-        let size = island_cover(island);
+        let size = island.art();
         // The cover as far from the island's edge as from its top and bottom
         let inset = ((island.height - size) / 2.0).round();
         let mut left = vec![self.cover(rx, p, size, 6.0).opacity(if playing { 1.0 } else { 0.6 }).key("cover")];
@@ -799,11 +799,6 @@ pub fn island_mark() -> Option<Node> {
 /// behind, with `deck` in the layout; what Halo has going on, with `halo`.
 fn island_marks(th: &Theme) -> Vec<Node> {
     super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::deck::island_mark(th)).chain(super::halo::island_mark(th)).collect()
-}
-
-/// How big the cover is in the island: as far from its top as from its bottom, as in the pill.
-fn island_cover(island: Island) -> f64 {
-    (island.height - 12.0).clamp(12.0, 28.0)
 }
 
 /// How wide the title and the artist are in the island's left wing, with `room` beside it: the
@@ -905,14 +900,14 @@ impl Widget for NowPlaying {
         // urgent goes on: what plays goes in its right wing, the sign of the island's right wing
         if let Some(island) = self.island(rx) {
             let yields = halo || super::deck::holds_notch();
-            let sign = self.current().filter(|_| yields).map(|p| music_sign(&self.notch_theme(rx.theme, p), p, island_cover(island)));
+            let sign = self.current().filter(|_| yields).map(|p| music_sign(&self.notch_theme(rx.theme, p), p, island.art()));
             MUSIC.set(sign.map(|s| (crate::app::current_gen(), s)));
             if yields {
                 return None;
             }
         }
         // Nor a pill of its own beside the deck's island: no room taken from the bar
-        if self.notch && rx.display.notch.is_some() && (halo || super::deck::holds_notch()) {
+        if self.notch && (rx.display.notch.is_some() || rx.notch_island) && (halo || super::deck::holds_notch()) {
             return None;
         }
         let p = self.current()?;
@@ -2141,7 +2136,7 @@ impl NowPlaying {
         let theme = rx.theme.notch(None);
         let rx = &Rx { theme: &theme, ..*rx };
         let th = rx.theme;
-        let size = island_cover(island);
+        let size = island.art();
         let inset = ((island.height - size) / 2.0).round();
         let mut left = vec![call_icon(rx, c, size).key("icon")];
         if !rx.compact {
@@ -2156,7 +2151,7 @@ impl NowPlaying {
         let mut right = island_marks(th);
         right.extend(call_signs(th, c, rx.compact, self.warning()));
         let music = self.current().map(|p| music_sign(&self.notch_theme(rx.theme, p), p, size));
-        let end = if music.is_some() { inset } else { inset + 2.0 };
+        let end = if music.is_some() { inset } else { island.text_end(inset + 2.0) };
         right.extend(music);
         let right = Node::row(right).gap(8.0).align(Align::Center).height(island.height).padding(0.0, end, 0.0, 8.0).key("wing");
         rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(crate::gfx::Rgba(0.0, 0.0, 0.0, 0.0))
@@ -3132,7 +3127,7 @@ mod tests {
             Player::new(App::Spotify),
             Player::new(App::Other),
         ];
-        let island = Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 };
+        let island = Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() };
         let drawn = |w: &NowPlaying, left: f64| {
             let mut rx = Rx::new("now_playing", &theme, &display, crate::fit::Form::Full, false);
             rx.island = Some(Island { left, ..island });
@@ -3187,7 +3182,7 @@ mod tests {
         let pill = |w: &NowPlaying| w.bar(&Rx::new("now_playing", &theme, &display, crate::fit::Form::Full, false)).expect("a pill").style.trace;
         let ring = |w: &NowPlaying| {
             let mut rx = Rx::new("now_playing", &theme, &display, crate::fit::Form::Full, false);
-            rx.island = Some(Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+            rx.island = Some(Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() });
             let n = w.bar(&rx).expect("an island");
             n.children[2].children[0].children[0].style.trace
         };

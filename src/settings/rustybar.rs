@@ -141,6 +141,15 @@ pub fn bar(f: &mut Form) {
     f.toggle_at(t("Sopra la barra dei menu", "Above the menu bar"), Some(t("Quando la barra dei menu di macOS scende, resta sotto la barra, come i banner delle notifiche", "When the macOS menu bar slides in, it stays under the bar, and so do notification banners")), &rb("bar.topmost"), d.bar.topmost);
 
     f.group(Some(t("Schermi", "Displays")));
+    f.toggle_at(
+        t("Isola anche senza notch", "An island without a notch too"),
+        Some(t(
+            "Sugli schermi senza notch i widget al centro (In riproduzione, Deck, Halo, le chat) sono una sola isola nera sospesa nella barra, come attorno al notch; spento, una pillola ciascuno",
+            "On screens without a notch the widgets in the middle (Now Playing, Deck, Halo, the chats) are one black island that hangs in the bar, as around the notch; off, a pill each",
+        )),
+        &rb("displays.island"),
+        d.displays.island,
+    );
     f.toggle_at(t("Tutto compatto col notch", "All compact with a notch"), Some(t("Sugli schermi col notch ogni widget usa la forma compatta, anche se c'è spazio", "On screens with a notch every widget draws its compact form, even with room")), &rb("displays.compact_on_notch"), d.displays.compact_on_notch);
     f.tokens_at(t("Sempre compatti", "Always compact"), Some(t("Widget compatti su ogni schermo", "Widgets compact on every screen")), &rb("displays.always_compact"), t("nessuno", "none"));
     f.tokens_or_at(t("Snelliti per primi", "Slim first"), Some(t("Senza spazio, prima che un widget diventi compatto, in quest'ordine: home senza il tempo che manca alla stampa, devices e battery senza il tempo di carica, audio senza gli slider del volume, system con la sola memoria, claude in una pillola", "With no room, before any widget turns compact, in this order: home without the time the print has left, devices and battery without the time to full, audio without its volume sliders, system with the memory alone, claude in one pill")), &rb("displays.slim_first"), &d.displays.slim_first, t("nessuno", "none"));
@@ -379,8 +388,8 @@ pub fn layout(f: &mut Form, lua: &[String]) {
         f.line(&[&add], None);
         if i == 1 {
             f.footer(t(
-                "Sugli schermi col notch questi widget vanno accanto al notch: a sinistra se c'è spazio, se no a destra, se no non si vedono.",
-                "On screens with a notch these widgets go beside it: on the left if there's room, else on the right, else they don't show.",
+                "In riproduzione, Deck, Halo e le chat sono una sola isola, attorno al notch o sospesa in mezzo alla barra: la prende il primo che ha qualcosa da mostrare, gli altri sono segni alla sua destra. Gli altri widget, sugli schermi col notch, vanno accanto al notch: a sinistra se c'è spazio, se no a destra, se no non si vedono.",
+                "Now Playing, Deck, Halo and the chats are one island, around the notch or hanging in the middle of the bar: the first with something to show has it, the others are signs at its right. On screens with a notch the other widgets go beside it: on the left if there's room, else on the right, else they don't show.",
             ));
         }
     }
@@ -582,15 +591,15 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
             f.number_at(t("Chat recenti", "Recent chats"), Some(t("Quante chat senza niente da leggere il popup elenca sotto le altre", "How many chats with nothing to read the popup lists under the others")), &spot.k("recent"), 5.0, Num::new(0.0, 30.0, 1.0, 0));
             f.group(Some(t("Opzioni", "Options")));
             f.toggle_at(
-                t("Nel notch", "In the notch"),
+                t("Nell'isola", "In the island"),
                 Some(t(
-                    "Sugli schermi col notch: da sola attorno al notch, o un segno nell'isola della musica; un messaggio nuovo la allunga per un momento",
-                    "On screens with a notch: around the notch by itself, or a sign in the music's island; a new message grows it for a moment",
+                    "Attorno al notch o in mezzo alla barra: da sola, o un segno nell'isola della musica; un messaggio nuovo la allunga per un momento. Spento, una pillola",
+                    "Around the notch or in the middle of the bar: by itself, or a sign in the music's island; a new message grows it for a moment. Off, a pill",
                 )),
                 &spot.k("notch"),
                 true,
             );
-            f.toggle_at(t("Testo del messaggio nel notch", "The message's text in the notch"), Some(t("Spento, solo chi ha scritto", "Off, only who wrote")), &spot.k("preview"), true);
+            f.toggle_at(t("Testo del messaggio nell'isola", "The message's text in the island"), Some(t("Spento, solo chi ha scritto", "Off, only who wrote")), &spot.k("preview"), true);
             f.toggle_at(t("Chat sotto il mouse", "Chats under the mouse"), Some(t("Col mouse sopra si allunga con le chat da leggere", "Under the mouse it grows with the chats to read")), &spot.k("hover"), true);
             f.toggle_at(
                 t("Avviso di un messaggio nuovo", "Notice of a new message"),
@@ -625,10 +634,10 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
             f.group(Some(t("Opzioni", "Options")));
             f.toggle_at(t("Anche in pausa", "Also when paused"), Some(t("Nella barra resta, attenuato, la traccia in pausa", "The paused track stays in the bar, dimmed")), &spot.k("paused"), true);
             f.toggle_at(
-                t("Attaccato al notch", "Around the notch"),
+                t("Nell'isola", "In the island"),
                 Some(t(
-                    "Sugli schermi col notch, nero come il notch e attorno a lui: si allunga in giù col mouse, al clic e quando cambia la traccia",
-                    "On screens with a notch, black as the notch and around it: it grows down under the mouse, on a click and when the track changes",
+                    "Nero come il notch, attorno a lui o sospeso in mezzo alla barra: si allunga in giù col mouse, al clic e quando cambia la traccia. Spento, una pillola",
+                    "Black as the notch, around it or hanging in the middle of the bar: it grows down under the mouse, on a click and when the track changes. Off, a pill",
                 )),
                 &spot.k("notch"),
                 true,
@@ -680,10 +689,10 @@ pub fn widget(f: &mut Form, name: &str, lua: &[String]) {
         "halo" => {
             f.group(Some(t("Opzioni", "Options")));
             f.toggle_at(
-                t("Nel notch", "In the notch"),
+                t("Nell'isola", "In the island"),
                 Some(t(
-                    "Sugli schermi col notch, attorno al notch; mentre suona la musica è un segno nella sua isola, ma il citofono prende il notch",
-                    "On screens with a notch, around the notch; while music plays it's a mark in its island, but the intercom takes the notch",
+                    "Attorno al notch o in mezzo alla barra; mentre suona la musica è un segno nella sua isola, ma il citofono prende l'isola. Spento, una pillola",
+                    "Around the notch or in the middle of the bar; while music plays it's a mark in its island, but the intercom takes the island. Off, a pill",
                 )),
                 &spot.k("notch"),
                 true,
@@ -753,7 +762,7 @@ fn fn_keys(f: &mut Form, spot: &Spot, in_bar: bool) {
     mark(f, t("Tasto fn", "fn key"), t("Una pillola come il tasto fn, al posto del widget; un pallino se la barra non ha spazio", "A pill like the fn key, in the widget's place; a dot when the bar has no room"), "key");
     mark(f, t("Pallino", "Dot"), t("Solo un pallino nel colore d'accento, al posto del widget", "Just a dot in the accent color, in the widget's place"), "dot");
     mark(f, t("Sulla mela", "On the Apple logo"), t("fn in alto accanto al logo", "fn up beside the logo"), "apple");
-    mark(f, t("Nell'isola del notch", "In the notch's island"), t("fn a destra del notch: accanto alle barre di In riproduzione, o da solo se non suona niente. Sullo schermo col notch gli altri segni non compaiono", "fn right of the notch: beside the bars of Now Playing, or by itself when nothing plays. On the screen with the notch the other marks don't show"), "island");
+    mark(f, t("Nell'isola", "In the island"), t("fn a destra nell'isola, accanto alle barre di In riproduzione; nel notch anche da solo se non suona niente. Dove c'è un'isola gli altri segni non compaiono", "fn at the right of the island, beside the bars of Now Playing; in the notch by itself too when nothing plays. Where there's an island the other marks don't show"), "island");
     mark(f, t("Dopo i workspace", "After the workspaces"), t("Una F nella pillola di AeroSpace, come uno dei suoi modi", "An F in AeroSpace's pill, as one of its modes"), "aerospace");
     mark(f, t("Linguetta al bordo", "Tab at the edge"), t("Al bordo sinistro dello schermo, prima della barra", "At the left edge of the screen, before the bar"), "edge");
     f.group(Some(t("Per cambiarli", "To switch them")));

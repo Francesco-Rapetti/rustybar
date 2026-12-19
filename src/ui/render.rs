@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_core_foundation::{CFRetained, CFType, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGMutablePath;
-use objc2_foundation::{NSArray, NSNumber, NSObjectNSKeyValueCoding, ns_string};
+use objc2_foundation::{NSArray, NSNumber, NSObjectNSKeyValueCoding, NSString, ns_string};
 use objc2_quartz_core::{
     CAAnimation, CABasicAnimation, CAFrameRateRange, CAGradientLayer, CAKeyframeAnimation, CALayer, CAMediaTiming, CAMediaTimingFunction,
     CACurrentMediaTime, CAShapeLayer, CASpringAnimation, CATransaction, kCACornerCurveContinuous, kCAGravityCenter, kCAGravityLeft, kCALineCapRound,
@@ -76,7 +76,7 @@ struct Entry {
     /// A text that scrolls (see `Style::marquee`).
     marquee: Option<Marquee>,
     /// The mask of a node shaped as the notch (see `Notch`), with what its path was made of.
-    notch: Option<(Retained<CAShapeLayer>, [f64; 7])>,
+    notch: Option<(Retained<CAShapeLayer>, [f64; 8])>,
     /// The line along its edge (see `Trace`).
     trace: Option<Traced>,
 }
@@ -175,6 +175,9 @@ pub struct Surface {
     /// The stiffness and damping of the spring that changes of a notch's shape follow (see
     /// `Notch`), instead of the ease of the rest.
     pub spring: Option<(f64, f64)>,
+    /// Every node that moves or resizes follows that spring too, not the shape alone: what's in an
+    /// island that hangs in the bar goes to its ends as it grows.
+    pub spring_frames: bool,
     entries: HashMap<String, Entry>,
     generation: u64,
     /// Sliders being dragged keep their value until released.
@@ -226,6 +229,7 @@ impl Surface {
             inputs: Vec::new(),
             glass_fill: None,
             spring: None,
+            spring_frames: false,
             entries: HashMap::new(),
             generation: 0,
             dragging: None,
@@ -402,6 +406,8 @@ impl Surface {
             // size. With the ease of the rest, bounds and mask go together (see `set_notch`)
             if s.notch.is_some() && spring.is_some() {
                 transaction(false, 0.0, || layer.setFrame(frame));
+            } else if let Some(spring) = spring.filter(|_| self.spring_frames && !created) {
+                spring_frame(&layer, frame, spring);
             } else {
                 layer.setFrame(frame);
             }
@@ -422,11 +428,12 @@ impl Surface {
         // node it's in: a corner near one of the container's is concentric with it
         let fills = matches!(node.kind, Kind::Box) && s.border.is_none() && !s.glass && (s.background.is_some() || node.on_click.is_some() || node.on_slide.is_some());
         let corners = if fills { concentric(abs, s.radius, container) } else { [s.radius; 4] };
-        // What's in a notch is in its shape, which is round at the bottom only
+        // What's in a notch is in its shape, which is round at the bottom only, unless it hangs in
+        // the bar
         let notched = s.notch.map(|n| {
             set_notch(entry, &layer, n, s.radius, laid.w, laid.h, spring);
             let (x, w, h) = n.area.map_or((0.0, laid.w, laid.h), |[x, w, h]| (x, w, h));
-            Container { rect: rect(abs.origin.x + x + n.ear, abs.origin.y, (w - 2.0 * n.ear).max(0.0), h), corners: [0.0, 0.0, s.radius, s.radius] }
+            Container { rect: rect(abs.origin.x + x + n.ear, abs.origin.y, (w - 2.0 * n.ear).max(0.0), h), corners: if n.round { [s.radius; 4] } else { [0.0, 0.0, s.radius, s.radius] } }
         });
         if notched.is_none() {
             if entry.notch.take().is_some() {
@@ -1043,11 +1050,11 @@ fn set_notch(entry: &mut Entry, layer: &CALayer, n: Notch, radius: f64, w: f64, 
     }
     layer.setCornerRadius(0.0);
     let (x, sw, sh) = n.area.map_or((0.0, w, h), |[x, sw, sh]| (x, sw, sh));
-    let key = [x, sw, sh, n.ear, radius, w, h];
+    let key = [x, sw, sh, n.ear, radius, w, h, n.round as u8 as f64];
     if entry.notch.as_ref().is_some_and(|(_, k)| *k == key) {
         return;
     }
-    let path = notch_path(x, sw, sh, n.ear, radius);
+    let path = if n.round { island_path(x, sw, sh, radius) } else { notch_path(x, sw, sh, n.ear, radius) };
     let Some((mask, _)) = entry.notch.take() else {
         let mask = CAShapeLayer::new();
         mask.setContentsScale(layer.contentsScale());
@@ -1069,17 +1076,8 @@ fn set_notch(entry: &mut Entry, layer: &CALayer, n: Notch, radius: f64, w: f64, 
                 mask.setFrame(rect(0.0, 0.0, w, h));
                 mask.setPath(Some(&path));
             });
-            let anim = CASpringAnimation::animationWithKeyPath(Some(ns_string!("path")));
-            anim.setMass(1.0);
-            anim.setStiffness(stiffness);
-            anim.setDamping(damping);
             let to: &CFType = &path;
-            unsafe {
-                anim.setFromValue(from.as_deref());
-                anim.setToValue(Some(to.as_ref()));
-            }
-            anim.setDuration(anim.settlingDuration());
-            mask.addAnimation_forKey(&anim, Some(ns_string!("path")));
+            add_spring(&mask, ns_string!("path"), from.as_deref(), to.as_ref(), (stiffness, damping));
         }
         None if !CATransaction::disableActions() && CATransaction::animationDuration() > 0.0 => {
             let shown = unsafe { mask.presentationLayer() }.unwrap_or_else(|| Retained::into_super(mask.clone()));
@@ -1129,6 +1127,61 @@ fn notch_path(x: f64, w: f64, h: f64, ear: f64, radius: f64) -> CFRetained<CGMut
     }
     CGMutablePath::close_subpath(p);
     path
+}
+
+/// The shape of an island that hangs in the bar, from `x`, `w`×`h`: its four corners round with
+/// `radius`, half circles when that's half its height. The same points for any size, as the
+/// notch's.
+fn island_path(x: f64, w: f64, h: f64, radius: f64) -> CFRetained<CGMutablePath> {
+    let r = radius.clamp(0.0, (w.min(h) / 2.0).max(0.0));
+    // How far along a corner's sides the handles of the curve closest to a quarter of a circle are
+    let k = r * (1.0 - 0.552_284_75);
+    let (left, right) = (x, x + w);
+    let path = CGMutablePath::new();
+    let p = Some(&*path);
+    let m = std::ptr::null();
+    unsafe {
+        CGMutablePath::move_to_point(p, m, left + r, 0.0);
+        CGMutablePath::add_line_to_point(p, m, right - r, 0.0);
+        CGMutablePath::add_curve_to_point(p, m, right - k, 0.0, right, k, right, r);
+        CGMutablePath::add_line_to_point(p, m, right, h - r);
+        CGMutablePath::add_curve_to_point(p, m, right, h - k, right - k, h, right - r, h);
+        CGMutablePath::add_line_to_point(p, m, left + r, h);
+        CGMutablePath::add_curve_to_point(p, m, left + k, h, left, h - k, left, h - r);
+        CGMutablePath::add_line_to_point(p, m, left, r);
+        CGMutablePath::add_curve_to_point(p, m, left, k, left + k, 0.0, left + r, 0.0);
+    }
+    CGMutablePath::close_subpath(p);
+    path
+}
+
+/// Takes `key` of `layer` from `from` to `to` with a spring (stiffness, damping). The layer has
+/// `to` already.
+fn add_spring(layer: &CALayer, key: &NSString, from: Option<&AnyObject>, to: &AnyObject, (stiffness, damping): (f64, f64)) {
+    let anim = CASpringAnimation::animationWithKeyPath(Some(key));
+    anim.setMass(1.0);
+    anim.setStiffness(stiffness);
+    anim.setDamping(damping);
+    unsafe {
+        anim.setFromValue(from);
+        anim.setToValue(Some(to));
+    }
+    anim.setDuration(anim.settlingDuration());
+    layer.addAnimation_forKey(&anim, Some(key));
+}
+
+/// Moves and resizes the layer to `frame` with a spring, from where it is on screen: with the
+/// shape it's in, which follows the same one (see `set_notch`).
+fn spring_frame(layer: &CALayer, frame: CGRect, spring: (f64, f64)) {
+    let shown = unsafe { layer.presentationLayer() }.unwrap_or_else(|| Retained::from(layer));
+    let keys = [ns_string!("position"), ns_string!("bounds")];
+    let from = keys.map(|key| shown.valueForKey(key));
+    transaction(false, 0.0, || layer.setFrame(frame));
+    for (key, from) in keys.into_iter().zip(from) {
+        if let Some(to) = layer.valueForKey(key) {
+            add_spring(layer, key, from.as_deref(), &to, spring);
+        }
+    }
 }
 
 /// How long a spring of `stiffness` and `damping` takes to come to rest, in seconds.
@@ -1604,6 +1657,7 @@ fn intersect(a: CGRect, b: CGRect) -> Option<CGRect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use objc2_core_graphics::CGPath;
 
     #[test]
     fn slider_value_follows_the_knob() {
@@ -1680,6 +1734,21 @@ mod tests {
         // The mouse leaves: nothing over the selection
         surface.set_hover(None, None);
         assert_eq!(shown(&surface, &b.0), None);
+    }
+
+    #[test]
+    fn an_island_is_round_on_every_side() {
+        let inside = |path: &CGMutablePath, x: f64, y: f64| unsafe { CGPath::contains_point(Some(path), std::ptr::null(), CGPoint::new(x, y), false) };
+        // A capsule from 100 to 200, 32 high
+        let capsule = island_path(100.0, 100.0, 32.0, 16.0);
+        for (x, y) in [(101.0, 16.0), (199.0, 16.0), (150.0, 0.5), (150.0, 31.5)] {
+            assert!(inside(&capsule, x, y), "{x},{y}");
+        }
+        for (x, y) in [(102.0, 2.0), (198.0, 2.0), (102.0, 30.0), (198.0, 30.0), (99.0, 16.0)] {
+            assert!(!inside(&capsule, x, y), "{x},{y}");
+        }
+        // The notch's shape is square at the top, where it meets the edge of the screen
+        assert!(inside(&notch_path(100.0, 100.0, 32.0, 0.0, 16.0), 102.0, 2.0));
     }
 
     #[test]

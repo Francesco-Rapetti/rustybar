@@ -296,7 +296,8 @@ pub struct Deck {
     /// Opened from the keyboard, for this app: the keys go to the deck.
     keyboard: Option<App>,
     stream_deck: bool,
-    /// A screen has a notch: the deck has somewhere to show without the keyboard.
+    /// A screen has a notch, or an island in its bar: the deck has somewhere to show without the
+    /// keyboard.
     notch: bool,
     /// The page shown and the dial picked from the keyboard, for each app.
     page: [usize; 2],
@@ -521,7 +522,7 @@ impl Deck {
 
     fn screens(&mut self) {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
-            self.notch = crate::display::displays(mtm, 0.0).iter().any(|d| d.notch.is_some());
+            self.notch = crate::display::has_island(mtm);
         }
     }
 
@@ -1099,7 +1100,7 @@ impl Deck {
         let theme = self.theme(rx, app);
         let rx = &Rx { theme: &theme, ..*rx };
         let th = rx.theme;
-        let size = (island.height - 12.0).clamp(12.0, 28.0);
+        let size = island.art();
         let inset = ((island.height - size) / 2.0).round();
         let mut left = vec![Node::app_icon(self.front_bundle_of(app), size).key("icon")];
         let mut right = super::fn_keys::island_mark(th).into_iter().chain(super::whatsapp::island_mark(th)).chain(super::halo::island_mark(th)).collect::<Vec<_>>();
@@ -1132,9 +1133,12 @@ impl Deck {
                 right.push(mark_node(th, &Mark { bundle: self.front_bundle_of(other), accent: self.accent(other, th.primary), sign }, 20.0));
             }
         }
-        right.extend(super::now_playing::island_mark());
+        let music = super::now_playing::island_mark();
+        // The ring of the music as far from a round end as the icon from the other
+        let end = if island.floating && music.is_some() { inset } else { island.text_end(inset + 2.0) };
+        right.extend(music);
         let left = Node::row(left).gap(8.0).align(Align::Center).height(island.height).padding(0.0, 8.0, 0.0, inset).key("wing");
-        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset + 2.0, 0.0, 8.0).key("wing");
+        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, end, 0.0, 8.0).key("wing");
         rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(Rgba::TRANSPARENT)
     }
 

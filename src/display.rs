@@ -4,6 +4,22 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::NSScreen;
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSNumber, NSString};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The screens without a notch have an island too (`displays.island`).
+static ISLANDS: AtomicBool = AtomicBool::new(false);
+
+/// As the config says, before the widgets start.
+pub fn set_islands(on: bool) {
+    ISLANDS.store(on, Ordering::Relaxed);
+}
+
+/// Whether a widget may be an island on some screen: around a notch, or in the middle of the bar of
+/// a screen without one.
+pub fn has_island(mtm: MainThreadMarker) -> bool {
+    let on = ISLANDS.load(Ordering::Relaxed);
+    displays(mtm, 0.0).iter().any(|d| on || d.notch.is_some())
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DisplayInfo {

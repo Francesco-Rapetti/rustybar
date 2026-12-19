@@ -18,19 +18,19 @@ processes a minute.
 | `apple` | The Apple logo | The Apple menu: About This Mac, Force Quit, Sleep, Restart, Shut Down, Lock Screen, Log Out, the switch of the function keys with a `fn_keys` in the bar (see [Function keys](#function-keys)), and last Dotfiles Settings (see [Settings window](#settings-window)) |
 | `aerospace` | [AeroSpace](https://github.com/nikitabobko/AeroSpace) workspaces with the icons of their windows in on-screen order, the focused one under a sliding highlight, the binding mode | — (clicks switch workspace, focus a window, leave the mode) |
 | `front_app` | The app in front | — |
-| `now_playing` | What Music or Spotify is playing, or any app with `other_apps`: the cover, the title and the artist, dimmed while paused (`paused = false` hides it then), with a line along the bottom for where the track is; hidden when nothing plays. A long title takes the room left beside it, and scrolls while it plays if it still doesn't fit. Under the mouse it grows down with the progress, ⏮ ⏯ ⏭, shuffle and repeat. In the center by default; on a screen with a notch, black around the notch as an extension of it, with bars that move to the music in a ring of where the track is. During a Google Meet, Slack, Teams or WhatsApp call, the call instead: the meeting, the camera and the mic | A player in the colors of the cover: the cover, title, artist and album, a bar to seek with the time gone and left, shuffle, previous, play/pause, next, repeat, the app's own volume, favorite (Music) and the app; a switch between the apps when more than one has a track. During a call: the mic, the camera, the raised hand, the call brought to the front and Leave |
+| `now_playing` | What Music or Spotify is playing, or any app with `other_apps`: the cover, the title and the artist, dimmed while paused (`paused = false` hides it then), with a line along the bottom for where the track is; hidden when nothing plays. A long title takes the room left beside it, and scrolls while it plays if it still doesn't fit. Under the mouse it grows down with the progress, ⏮ ⏯ ⏭, shuffle and repeat. In the center by default; on a screen with a notch, black around the notch as an extension of it, with bars that move to the music in a ring of where the track is, and on the others the same in [an island](#the-island) that hangs in the middle of the bar. During a Google Meet, Slack, Teams or WhatsApp call, the call instead: the meeting, the camera and the mic | A player in the colors of the cover: the cover, title, artist and album, a bar to seek with the time gone and left, shuffle, previous, play/pause, next, repeat, the app's own volume, favorite (Music) and the app; a switch between the apps when more than one has a track. During a call: the mic, the camera, the raised hand, the call brought to the front and Leave |
 | `system` | CPU, GPU and memory, colored by load and memory pressure | A dashboard: CPU and GPU with the last minute as a graph; memory split into app, wired and compressed; each disk with its used, available and purgeable space (a click opens it in the Finder); the apps that use the most CPU, GPU or memory; Activity Monitor and Storage settings |
 | `battery` | The charge, written in the battery icon as in the menu bar of macOS, with a bolt after the number while it charges and a plug while it's plugged in but doesn't; while it charges and the bar has room, how long it takes and at what time it's full or at its limit (`25 min · 18:45`) | A dashboard: the state, with how long the charge takes and when it ends, and a bar of the charge that marks the limit, the Charge Limit (macOS 26.4+) as a slider with its steps and Charge to Full Now; tiles for the maximum capacity and the condition, the cycles against the ones the battery is made for, the temperature and the power the Mac draws; the adapter while one is plugged in; Battery settings |
 | `devices` | The batteries of the mice, trackpads, keyboards, controllers and headphones that run low, or of the kinds you pin, side by side: the kind, a short name, a small bar and the level, colored by how full it is, and a bolt while it charges, with how long until it's full and at what time where the bar has room (`47 min · 15:52`, from how fast its level goes up); one asleep behind its receiver stays dimmed. Not in the default layout | A tile for each connected device: its kind, name, maker, how it's connected, whether it charges and when it will be full, the level big and as a bar (one for each half of a split keyboard, each earbud and the case), tinted when it runs low; then the others, and Bluetooth settings |
-| `fn_keys` | A mark while F1, F2… are standard function keys (so that play/pause, volume and brightness want fn), where you choose: a pill like the fn key, a dot, fn beside the Apple logo or in the notch's island, an F after AeroSpace's workspaces, a tab at the edge of the screen. Hidden the rest of the time; a click switches back. Not in the default layout | — (under the mouse, the key or the dot grows with a switch) |
-| `deck` | On a screen with a notch, while VS Code or Guitar Pro is in front and no Stream Deck is plugged in, that app's Stream Deck profile in the notch: around it the app's state (VS Code: the branch with how far ahead and behind, problems, unsaved files, a bug while it debugs; Guitar Pro: the score and the track, loop, metronome and count-in, and whether it plays), and the music's sign if something plays; with the app behind, what goes on in it (a task or a script that runs, a score that plays), also as a pill on a screen with no notch. Under the mouse it grows with five commands and a dial; a compose sequence opens it from the keyboard, whichever app is in front (see [Deck](#deck)). Not in the default layout: after `now_playing` in `center` | The whole deck: the profile's pages as tabs, ten keys on each, and the dials (‹ › turn one, its middle pushes it); opened from the keyboard, every key and dial has a key of its own |
-| `halo` | What [Halo](#halo), an app of the house, has going on live (a print, the robot, a timer, payslips that load, the intercom ringing): around the notch, or in a pill in the middle of a screen without one, the most urgent thing with its time, `+1` for the others and a line as long as how far it has got; a mark in the music's island while something plays, but the intercom takes the notch. Under the mouse a row for each thing, with its line and its first button. Not in the default layout: after `now_playing` and `deck` in `center` | The card of a thing: its picture, its text, its line and its buttons, the others in rows under it, and Open Halo; the intercom opens it by itself |
+| `fn_keys` | A mark while F1, F2… are standard function keys (so that play/pause, volume and brightness want fn), where you choose: a pill like the fn key, a dot, fn beside the Apple logo or in the island, an F after AeroSpace's workspaces, a tab at the edge of the screen. Hidden the rest of the time; a click switches back. Not in the default layout | — (under the mouse, the key or the dot grows with a switch) |
+| `deck` | While VS Code or Guitar Pro is in front and no Stream Deck is plugged in, that app's Stream Deck profile in [the island](#the-island): the app's state (VS Code: the branch with how far ahead and behind, problems, unsaved files, a bug while it debugs; Guitar Pro: the score and the track, loop, metronome and count-in, and whether it plays), and the music's sign if something plays; with the app behind, what goes on in it (a task or a script that runs, a score that plays). Under the mouse it grows with five commands and a dial; a compose sequence opens it from the keyboard, whichever app is in front (see [Deck](#deck)). Not in the default layout: after `now_playing` in `center` | The whole deck: the profile's pages as tabs, ten keys on each, and the dials (‹ › turn one, its middle pushes it); opened from the keyboard, every key and dial has a key of its own |
+| `halo` | What [Halo](#halo), an app of the house, has going on live (a print, the robot, a timer, payslips that load, the intercom ringing): in the island, around the notch or in the middle of the bar, the most urgent thing with its time, `+1` for the others and a line as long as how far it has got; a mark in the music's island while something plays, but the intercom takes the notch. Under the mouse a row for each thing, with its line and its first button. Not in the default layout: after `now_playing` and `deck` in `center` | The card of a thing: its picture, its text, its line and its buttons, the others in rows under it, and Open Halo; the intercom opens it by itself |
 | `clock` | Date and time in the language and format of your Mac | A calendar that scrolls through the months without end; a click on a day opens it in Calendar |
 | `audio` | The output and the input in use, with the battery of Bluetooth devices and the volume of each: the pill has a part for the output and one for the input, with a line along its bottom as long as the volume, and a drag across a part changes it (`volume` picks another look: `veil` fills the part that far under the text, `solid` fills it with the accent, `mark` is a lighter veil that ends with a line, `slider` puts a slider after each device, `none` shows no volume); the sliders are the first thing to go when the bar has no room; the Mac's own speakers and microphone, or both halves of a headset, show as one pill, whole, with the output's volume along its bottom half and the microphone's, in another color, along its top one (a drag across a half changes that one) | A dashboard: the output and input volume, each with its level and a slider; tiles for the devices to switch to and for the paired Bluetooth headphones and speakers to connect or disconnect |
 | `network` | The VPN, then the Wi-Fi network (a long name is cut short) and its band, or Ethernet; the icon turns yellow or red when there's no connection | A dashboard: on top Wi-Fi on and off with the nearby networks to join as tiles (the password is asked once and kept in the keychain) and the wired services with a switch; under them the connection with its signal (or Ethernet's link speed), download and upload with the last 30 seconds as a graph and the VPN; then Details, closed until clicked: on Wi-Fi the link rate and generation, channel, band and width, signal-to-noise and security, then local and public IP, router with its ping, provider, DNS, MAC address and IPv6, each copied with a click |
-| `whatsapp` | WhatsApp's unread messages: its icon and how many wait. On a screen with a notch they're in the notch: around it with the picture and the name of who wrote last, or a sign in the music's island while something plays; a new message grows the island for a moment with who wrote and how it starts. Hidden with nothing unread. Not in the default layout | The chats that wait, then the latest of the others; a click shows the chat: texts, pictures, videos and documents (a click opens them), voice notes played there, links, and a field to answer, sent through WhatsApp's app |
-| `telegram` | Telegram's unread messages, as `whatsapp` shows WhatsApp's: the count, the notch, the notice of a new message. Not in the default layout; first `rustybar telegram login` | The same popup: the chats that wait, then the latest; a chat with its texts, pictures, voice notes, videos and documents (downloaded when asked), and a field to answer, sent straight to Telegram |
-| `slack`, `teams` | What Slack and Teams notify on this Mac (direct messages, mentions), as `whatsapp` shows its chats: the count, the notch, the notice of a new message. Not in the default layout; needs Full Disk Access | The same popup: the conversations that wait, then the latest; each with the messages notified while the bar ran, and a button to answer in the app |
+| `whatsapp` | WhatsApp's unread messages: its icon and how many wait. In the center group they're in [the island](#the-island): with the picture and the name of who wrote last, or a sign in the music's island while something plays; a new message grows the island for a moment with who wrote and how it starts. Hidden with nothing unread. Not in the default layout | The chats that wait, then the latest of the others; a click shows the chat: texts, pictures, videos and documents (a click opens them), voice notes played there, links, and a field to answer, sent through WhatsApp's app |
+| `telegram` | Telegram's unread messages, as `whatsapp` shows WhatsApp's: the count, the island, the notice of a new message. Not in the default layout; first `rustybar telegram login` | The same popup: the chats that wait, then the latest; a chat with its texts, pictures, voice notes, videos and documents (downloaded when asked), and a field to answer, sent straight to Telegram |
+| `slack`, `teams` | What Slack and Teams notify on this Mac (direct messages, mentions), as `whatsapp` shows its chats: the count, the island, the notice of a new message. Not in the default layout; needs Full Disk Access | The same popup: the conversations that wait, then the latest; each with the messages notified while the bar ran, and a button to answer in the app |
 | `events` | Today's next event from the Mac's calendars: its time, colored as it gets close, the title and a countdown | A dashboard: the next event (or the one going on, with how much of it is gone) with its calendar, place, guests who accepted and Join for its Google Meet call; the all-day events; then the whole day in the colors of its calendars, with a line at the time it is now. A click joins the call or shows the event in Calendar |
 | `notifications` | Two counts: new RustyBar crash reports (green) and Homebrew updates (red). Each app of its `apps` is a widget of its own before it, with what the app notifies, as `slack` (see [Slack and Teams](#slack-and-teams)); an entry that is no app's name stays here as a Dock badge | The crash reports and badged apps to open, or to dismiss with their ✕ or all at once (a badge comes back when it goes up), the packages to update one by one or all at once |
 | `home` | [Home Assistant](https://www.home-assistant.io): its logo with how many devices are on, and the 3D printer's progress and time left while it prints, in a pill that opens all about the printer | A dashboard of tiles: lights and plugs (with brightness), blinds, climate (modes and − target +), vacuum, the 3D printer, scripts and scenes as chips |
@@ -224,6 +224,21 @@ there's room again. In `[displays]`,
 widgets compact on every screen, `keep` those that stay in the bar when the others leave it, and
 `hide_on_notch` widgets that go in the `⋯` popup there.
 
+#### The island
+
+Some widgets of the `center` group (`now_playing`, `deck`, `halo`, `whatsapp`, `telegram`, `slack`,
+`teams`, the apps of `notifications`) are one thing in the bar, not a pill each. On a screen with a
+notch it's around the notch, black as the notch is. On the others it's an island that hangs in the
+middle of the bar: a black capsule 4 points taller than the pills, the same with any theme. One of
+them has it, the first with something to show in the order of the group, and what the others have is
+a sign at its right end. Under the mouse, on a click and with a notice it grows, on a spring, into
+its controls, its popup or the notice, in the same place. With nothing to show there's no island.
+
+On a screen without a notch it's part of the center group: it goes where the group goes (see below),
+it's as wide as the room there is, and the widgets of the group that aren't islands (a Lua one, or
+one with `notch = false`) are pills beside it. `island = false` in `[displays]` gives each of them
+its own pill there, as the others.
+
 The `center` group is in the middle of the bar, between the two sides. They share the room it
 leaves them: when one needs more than its half and the other leaves some of its own, the group
 moves aside, no further than it must, and back to the middle once it can. On a screen with a notch
@@ -336,6 +351,9 @@ macOS 15.4), and these two tell it with a notification at every change, which ne
 The bar shows the one playing, or the one paused last; the popup has a switch when both have a
 track.
 
+It's [the island](#the-island), or a pill with `notch = false` (or with `island = false`, on a screen
+without a notch).
+
 A title too long for the pill takes the room the bar has left beside it: up to the notch, or, without
 one, up to the sides (leaving the middle if only one of them has room); then the artist does. If it
 still doesn't fit, it scrolls while the track plays, as in Spotify: all of it, a pause of 3
@@ -355,7 +373,7 @@ leaves, it shrinks back. Next to the notch it grows away from the pills beside i
 its own over the pill, which the bar hides meanwhile, so the bar doesn't change size; it ticks once
 a second only while grown. `hover = false` turns it off.
 
-On a screen with a notch, as the first widget of the center group, it's an extension of the notch
+As the island, on a screen with a notch it's an extension of the notch
 (`notch = true`, the default): black as the notch and as tall, curving into the top of the screen
 as the notch does. Left of the notch the cover, the title and the artist; right of it bars that
 move to the music in the cover's liveliest color, or the pause sign, with the cover dimmed, in a
@@ -373,7 +391,8 @@ move. With nothing playing there's no island. At rest the bar draws it; grown, i
 own over the bar around the notch, as big as the player from the start (a window that resizes
 shows its layers as they end up, without the spring). In that window the mouse outside the island
 is on the bar under it, and a click below the bar only closes the player. `rustybar msg notice
-now_playing` shows the notice.
+now_playing` shows the notice. In the island of a screen without a notch it's all the same, with the
+two parts side by side; as it grows they go to its ends.
 
 The position in Music, the covers, shuffle, repeat, the volume and the controls go through Apple
 events to the app, with the Automation permission: macOS asks for it the first time the popup
@@ -402,7 +421,7 @@ the widget has Music and Spotify as before.
 ```toml
 [widgets.now_playing]
 paused = true          # a paused track stays in the bar, dimmed
-notch = true           # on a screen with a notch, black around it as an extension of it
+notch = true           # the island: black around the notch, or in the middle of the bar
 hover = true           # with the mouse on it, the pill grows down with quick controls
 other_apps = false     # any app, through a perl process always running
 cover_colors = true    # the popup in the colors of the cover
@@ -501,13 +520,13 @@ center = ["now_playing", "whatsapp"]   # after now_playing, for the notch
 
 In the bar it's WhatsApp's icon with how many messages wait, and nothing while none does (`always
 = true` keeps it). Muted chats don't count (`muted = true` counts them), groups do (`groups =
-false`). On a screen with a notch, in the center group, the unread messages are in the notch: the
-widget is the island while `now_playing` has nothing to show (the picture and the name of who
+false`). In the center group the unread messages are in [the island](#the-island), around the notch
+or in the middle of the bar: the widget is the island while `now_playing` has nothing to show (the picture and the name of who
 wrote last on the left, the count on the right), and a sign with the count in the music's island
 while something plays. A new message grows the island for 3 seconds, with who wrote, the group and
 the first two lines (`preview = false`: only who wrote); a click there opens the chat. Under the
 mouse it grows with the chats that wait (`hover = false`: no). `notch = false` keeps it a pill.
-On a screen without a notch the pill grows the same way. `notice = false` leaves only the count
+The pill grows the same way. `notice = false` leaves only the count
 to change, and `sound = "Tink"` plays one of macOS's sounds with the notice
 (`/System/Library/Sounds`, by name).
 
@@ -529,11 +548,11 @@ gray badge in the list, and no island growing for it; so the bar never says noth
 says one. The ✓ at the top marks it read in WhatsApp, by opening the chat there: the app marks a
 chat read only while it's in front, so it comes to the front for a moment, as for a reply.
 
-The right side of the notch shows all there is at once, whatever the left side shows: fn (see
+The right side of the island shows all there is at once, whatever the left side shows: fn (see
 `fn_keys`), WhatsApp's count with a wave while a voice note plays, the camera and the microphone of
 a call, and the music's bars, or its pause sign, in the ring of where the track is.
 
-On a screen without a notch it's the same with pills: WhatsApp's pill beside the music's, with the
+With pills (`notch = false`, or `island = false`) it's the same: WhatsApp's pill beside the music's, with the
 count, green or gray, and the wave; it grows down by itself for 3 seconds with a new message, as
 under the mouse. The music's pill has the call's camera and microphone while a call goes on, and
 the call's pill the music's bars or its pause sign. The music's pill grows by itself too, as
@@ -560,7 +579,7 @@ with the made-up data, `rustybar msg trigger whatsapp_message` brings the next m
 
 The `telegram` widget is `whatsapp`'s with Telegram's chats: the same pill, island, notice, peek
 and popup, in Telegram's blue, and the same options, plus `channels = true` to follow the
-channels too (archived chats never are). Both can be in the bar, each with its sign in the notch.
+channels too (archived chats never are). Both can be in the bar, each with its sign in the island.
 
 Telegram's Mac app keeps its messages in an encrypted database of its own, so here RustyBar is a
 Telegram client itself, with Telegram's API (MTProto, through [grammers](https://codeberg.org/Lonami/grammers)):
@@ -703,7 +722,7 @@ While F1, F2… are standard keys, the marks of `show` (the `key` by default) sa
 | `key` | Its own pill, drawn as the fn key: fn and the globe. A dot when the bar has no room |
 | `dot` | Its own: a dot in the theme's accent |
 | `apple` | fn up beside the Apple logo |
-| `island` | fn right of the notch, on a screen that has one: beside the bars of `now_playing`'s island while something plays, and with nothing in the notch as a small island of its own. There it's the only mark: the others show on the screens with no notch |
+| `island` | fn at the right end of [the island](#the-island), beside the bars of `now_playing` while something plays; with nothing in the notch, as a small island of its own right of it. Where there's an island it's the only mark: the others show on a screen without a notch while nothing is in its island |
 | `aerospace` | An F after AeroSpace's workspaces, as one of its modes |
 | `edge` | A tab at the left edge of the screen; the bar moves aside for it |
 
@@ -724,8 +743,8 @@ notification, so the settings follow.
 
 ### Deck
 
-The Stream Deck's profiles for VS Code and Guitar Pro, for when the MacBook is on its own: in the
-notch, so they take no room in the bar. It isn't in the default layout; put it right after
+The Stream Deck's profiles for VS Code and Guitar Pro, for when there isn't one: in [the
+island](#the-island), around the notch, where they take no room in the bar, or in the middle of it. It isn't in the default layout; put it right after
 `now_playing` in `center`:
 
 ```toml
@@ -739,8 +758,8 @@ with_stream_deck = false                       # in the notch while a Stream Dec
 hover = true                                   # under the mouse it grows with five commands
 ```
 
-While one of the two apps is in front, the notch shows it: the app's icon and its state either
-side of the notch, and, if something plays, the sign of the music at the end (the music's island
+While one of the two apps is in front, the island shows it: the app's icon and its state either
+side of the notch (side by side without one), and, if something plays, the sign of the music at the end (the music's island
 comes back with another app in front; a call keeps the notch). Under the mouse it grows with five
 commands (VS Code: Git, sync, problems, save all, the terminal; Guitar Pro: play, from the start,
 loop, metronome and half speed) and a dial (the editor's tabs, the bars). A click opens the whole
@@ -751,8 +770,8 @@ What goes on shows with the app behind too, in the bar as it is: a task of VS Co
 extension's keys that runs, like the type check or align with main, an npm script, a debug
 session) or Guitar Pro playing. The notch then keeps the app's icon with the task's name (`+2` for
 two more) and a ring that turns, or bars while the score plays; next to the music's island, the
-icon in its ring goes in the island's right wing; on a screen with no notch it's a pill, which a
-click opens as the deck. A task that ends shows ✓, ✕ or – (stopped) for 6 seconds, even while
+icon in its ring goes in the island's right wing; with `island = false`, on a screen without a notch
+it's a pill, which a click opens as the deck. A task that ends shows ✓, ✕ or – (stopped) for 6 seconds, even while
 others go on. With the app in front the same sign and name sit right of the notch. Two limits: the
 extension says a release runs only while it's on its release page, and Guitar Pro, which has no
 events, is followed behind only if it was in front once since the bar started.
@@ -773,8 +792,7 @@ the sections and the tracks. A key that can't do anything now is dimmed, one tha
 whose task runs ringed (a press stops it).
 
 From the keyboard: a tap of the compose key and `vsc` (VS Code) or `gp` (Guitar Pro) opens the
-deck, from any app, with VS Code or Guitar Pro in front or not, also on a screen with no notch (as
-a pill). Then every key goes to the deck, and each key of the page shows the key that presses it:
+deck, from any app, with VS Code or Guitar Pro in front or not. Then every key goes to the deck, and each key of the page shows the key that presses it:
 
 | Key | |
 | --- | --- |
@@ -809,7 +827,7 @@ one. With the made-up data `app=` picks the app in front (`none` for neither),
 
 Halo is an app of the house (Home Assistant, money, the pantry) with its own way of showing what
 goes on live: a print, the robot cleaning, a timer, payslips that load, the intercom ringing. The
-`halo` widget draws it in the notch, or in a pill in the middle of a screen without one. It isn't
+`halo` widget draws it in [the island](#the-island), around the notch or in the middle of the bar. It isn't
 in the default layout; put it after `now_playing` and `deck` in `center`:
 
 ```toml
@@ -817,7 +835,7 @@ in the default layout; put it after `now_playing` and `deck` in `center`:
 center = ["now_playing", "deck", "halo"]
 
 [widgets.halo]
-notch = true   # around the notch, where there is one; false, a pill there too
+notch = true   # in the island; false, a pill
 hover = true   # under the mouse it grows with a row for each thing
 ```
 

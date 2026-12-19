@@ -909,7 +909,7 @@ impl WhatsApp {
         let theme = notch_theme(rx.theme, self.service);
         let rx = &Rx { theme: &theme, ..*rx };
         let th = rx.theme;
-        let size = (island.height - 12.0).clamp(12.0, 28.0);
+        let size = island.art();
         let inset = ((island.height - size) / 2.0).round();
         // Nothing new, only what was read here: dimmed
         let (n, color) = tally(th, self.service, self.total(), self.held_total());
@@ -929,7 +929,7 @@ impl WhatsApp {
         right.push(sign(self.service, 13.0, color));
         right.push(Node::text(count(n), th.font_with(Weight::Bold, 12.0), color).key("count"));
         right.extend(marks(th, Some(self.service)));
-        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, inset + 2.0, 0.0, 8.0).key("wing");
+        let right = Node::row(right).gap(6.0).align(Align::Center).height(island.height).padding(0.0, island.text_end(inset + 2.0), 0.0, 8.0).key("wing");
         rx.island(vec![left], vec![right]).click(rx.toggle_popup()).hover(Rgba(0.0, 0.0, 0.0, 0.0))
     }
 
@@ -2200,7 +2200,7 @@ mod tests {
         let keys = |n: &Node| n.children.iter().filter_map(|c| c.key.clone()).collect::<Vec<_>>();
         let mut w = widget();
         w.chats = vec![chat("a", 2, 5), chat("b", 0, 3)];
-        let island = Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 };
+        let island = Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() };
         // The island itself: who wrote last and the count
         let mut rx = Rx::new("whatsapp", &theme, &display, crate::fit::Form::Full, false);
         rx.island = Some(island);
@@ -2251,7 +2251,7 @@ mod tests {
         let mut timers = Vec::new();
         let mut cx = Cx { name: "whatsapp", generation: crate::app::current_gen(), popup_open: false, peek_open: false, timers: &mut timers, effects: Vec::new() };
         let mut rx = Rx::new("whatsapp", &theme, &display, crate::fit::Form::Full, false);
-        rx.island = Some(Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+        rx.island = Some(Island { notch: 220.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() });
         let pill = Rx::new("whatsapp", &theme, &display, crate::fit::Form::Full, false);
         // WhatsApp is the island, with a message that came; Telegram has nothing yet
         let mut w = widget();

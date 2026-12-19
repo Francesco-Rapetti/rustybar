@@ -80,7 +80,8 @@ pub struct Bar {
     tree: Node,
     /// The pill hidden under a peek, as it would show.
     peek_pill: Option<Node>,
-    /// The widget drawn as an extension of the notch, where it went at the last render.
+    /// The widget drawn as an extension of the notch, or as the island in the middle of the bar of
+    /// a screen without one, where it went at the last render.
     pub island: Option<IslandPlace>,
     /// The room it had beside it on each side at the last render (see `steady_spare`).
     island_spare: [f64; 2],
@@ -94,7 +95,7 @@ pub struct IslandPlace {
     /// at the top, in bar coordinates.
     x0: f64,
     x1: f64,
-    /// The middle of the notch.
+    /// The middle of the notch; of the island itself, when it hangs in the bar.
     middle: f64,
     /// What it was drawn with.
     room: Island,
@@ -215,6 +216,12 @@ const ISLAND_EAR: f64 = 6.0;
 const ISLAND_RADIUS: f64 = 10.0;
 const ISLAND_PEEK_RADIUS: f64 = 20.0;
 const ISLAND_POPUP_RADIUS: f64 = 24.0;
+/// The island that hangs in the bar of a screen without a notch: how much taller than the pills
+/// it is, half of it at each side; and how far what it shows at rest goes from its edge as it
+/// grows, at the sides and from the top, so as to stay clear of its rounder corners.
+const FLOATING_TALLER: f64 = 4.0;
+const FLOATING_SIDE: f64 = 9.0;
+const FLOATING_TOP: f64 = 6.0;
 /// The springs (stiffness, damping) it grows and goes back with: growing, a little past its size
 /// and back, as the Dynamic Island; going back, without, as smaller than at rest would cut it.
 const GROW: (f64, f64) = (320.0, 26.0);
@@ -397,6 +404,7 @@ impl App {
 
     fn create_widgets(&mut self) {
         self.slots.clear();
+        display::set_islands(self.config.displays.island);
         let lua = crate::lua::Host::load(&self.config, &self.theme);
         let (host, lua_widgets, lua_error) = match lua {
             Ok((host, widgets)) => (Some(host), widgets, None),
@@ -699,7 +707,7 @@ impl App {
 
     /// `item`, `spare` points wider at most (see `Rx::spare`), or as an island in `island` (see
     /// `Rx::island`). The cache keeps only the node as wide as its form, the one the bar measures
-    /// at start, and no island.
+    /// at start, and of the islands the one in the bar of a screen without a notch.
     fn item_wider(&mut self, i: usize, d: &DisplayInfo, form: Form, spare: f64, island: Option<Island>) -> Option<Node> {
         let popup_open = self.popup.as_ref().is_some_and(|p| p.widget == self.slots[i].name);
         let slot = &self.slots[i];
@@ -715,7 +723,12 @@ impl App {
             Form::Compact => "compact",
             _ => "full",
         };
+        let hangs = island.is_some_and(|i| i.floating);
         if !slot.widget.ready() {
+            // As an island, only one that was one
+            if hangs {
+                return self.cache.get(&slot.name, "island").map(|node| node.clone().opacity(0.55));
+            }
             return Some(match self.cache.get(&slot.name, variant) {
                 Some(node) => node.clone().opacity(0.55),
                 None => skeleton_pill(&rx),
@@ -728,6 +741,8 @@ impl App {
                 let name = slot.name.clone();
                 if spare == 0.0 && island.is_none() {
                     self.cache.put(&name, variant, &node);
+                } else if hangs && form != Form::Compact && is_island(&node) && island.is_some_and(|i| i.left == 0.0) {
+                    self.cache.put(&name, "island", &node);
                 }
                 Some(node)
             }
@@ -752,7 +767,9 @@ impl App {
     /// (see `widen`). The first widget of the center group may draw itself as an extension of the
     /// notch there (see `Rx::island`), or with none of them `fn_keys` for its mark: then it goes
     /// around the notch, the sides make room for the least it takes, and it takes what they leave
-    /// beside it. What's between the sides, the
+    /// beside it. On a screen without a notch the first that draws itself as one is the island
+    /// that hangs in the bar (see `Island::floating`), as one of the center group: where the group
+    /// goes, as wide as the room it gets. What's between the sides, the
     /// island or the group in the middle, is the first to give way: compact, and no wider, when
     /// that keeps a widget of the sides in a bigger form; when they give way all the same, it
     /// keeps its own form and takes the room they leave.
@@ -770,41 +787,57 @@ impl App {
             .filter(|(_, form)| *form != Form::Hidden)
             .collect();
         // The island, at the least it takes
-        let island_room = d.notch.map(|(l, r)| Island {
-            notch: r - l,
-            height: d.notch_height.min(height).max(1.0),
-            ear: ISLAND_EAR,
-            radius: ISLAND_RADIUS,
-            left: 0.0,
-            right: 0.0,
-        });
+        let island_room = match d.notch {
+            Some((l, r)) => Some(Island {
+                notch: r - l,
+                height: d.notch_height.min(height).max(1.0),
+                ear: ISLAND_EAR,
+                radius: ISLAND_RADIUS,
+                ..Island::default()
+            }),
+            None => self.config.displays.island.then(|| floating_island(height, self.theme.pill_height)),
+        };
         let mut island: Option<(usize, Form, Node)> = None;
         if let Some(room) = island_room {
             // The first of the center group that draws itself as one: one with nothing to show
             // (no music) leaves the notch to the next (the unread chats). With none of them,
             // `fn_keys` for its mark in the notch, wherever it is in the layout
             let last = widgets::fn_keys::island_widget().and_then(|name| self.slots.iter().position(|s| s.name == name));
-            let own = last.map(|i| (i, self.config_form(&self.slots[i].name, &d))).filter(|(_, form)| *form != Form::Hidden);
+            // (without a notch it has its other marks, with no island)
+            let own = last.filter(|_| d.notch.is_some()).map(|i| (i, self.config_form(&self.slots[i].name, &d))).filter(|(_, form)| *form != Form::Hidden);
             let first = centered.iter().copied().filter(|(i, _)| Some(*i) != last);
             for (i, form) in first.chain(own).collect::<Vec<_>>() {
                 if let Some(node) = self.item_wider(i, &d, form, 0.0, Some(room)).filter(is_island) {
                     island = Some((i, form, node));
-                    centered.retain(|(c, _)| *c != i);
                     break;
                 }
             }
         }
-        // The widget that is the island isn't in its side of the bar too
-        let island_slot = island.as_ref().map(|(i, ..)| *i);
-        let least = island.as_ref().map(|(_, _, n)| wings(&layout, n));
         // The sides are drawn knowing of the island (see `Rx::notch_island`)
         self.beside_island = island.is_some();
+        // Without a notch it's one of the center group; around one, on its own
+        let floating = if d.notch.is_none() { island.take().map(|(i, ..)| i) } else { None };
+        // The widget that is the island isn't in its side of the bar too
+        let island_slot = island.as_ref().map(|(i, ..)| *i);
+        centered.retain(|(i, _)| Some(*i) != island_slot);
+        let least = island.as_ref().map(|(_, _, n)| wings(&layout, n));
         // The tab at the left edge of the screen while F1, F2… are standard keys (see `fn_keys`),
         // unless the island says it: the left side starts after it
-        let edge = widgets::fn_keys::mark(widgets::fn_keys::Mark::Edge, island.is_some());
+        let edge = widgets::fn_keys::mark(widgets::fn_keys::Mark::Edge, self.beside_island);
         let left_margin = if edge.is_some() { margin.max(widgets::fn_keys::EDGE_WIDTH + gap) } else { margin };
         let draw_center = |app: &mut App, compact: bool| -> Vec<Node> {
-            centered.iter().filter_map(|&(i, form)| app.item(i, &d, if compact { Form::Compact } else { form })).collect()
+            centered
+                .iter()
+                .filter_map(|&(i, form)| {
+                    let form = if compact { Form::Compact } else { form };
+                    match floating {
+                        Some(f) if f == i => app.item_wider(i, &d, form, 0.0, island_room),
+                        // What it last drew may be a sign in the island by now: not before it knows
+                        Some(_) if !app.slots[i].widget.ready() && app.slots[i].failed.is_none() => None,
+                        _ => app.item(i, &d, form),
+                    }
+                })
+                .collect()
         };
         let width_of = |nodes: &[Node]| nodes.iter().map(|n| layout.intrinsic(n, None).0).sum::<f64>() + gap * nodes.len().saturating_sub(1) as f64;
         let mut center = draw_center(self, false);
@@ -992,7 +1025,7 @@ impl App {
                     let nodes = if form == Form::Compact { compact.unwrap_or_default() } else { std::mem::take(&mut center) };
                     let s = (side == Side::Right) as usize;
                     let spare = [left, right][s] - used[s] - if used[s] > 0.0 { gap } else { 0.0 } - width_of(&nodes);
-                    self.widen(b, &centered, nodes, form == Form::Compact, spare)
+                    self.widen(b, &centered, nodes, form == Form::Compact, spare, None)
                 }
                 None => Vec::new(),
             };
@@ -1024,10 +1057,15 @@ impl App {
                 // All the room between the sides: it stays in the middle as long as it can
                 None if !center.is_empty() => {
                     let spare = between[1] - between[0] - center_w;
-                    center = self.widen(b, &centered, center, false, spare);
+                    center = self.widen(b, &centered, center, false, spare, floating.zip(island_room));
                 }
                 None => {}
             }
+        }
+        // Where it is comes with the layout (see `render`)
+        if let (Some(i), Some(room)) = (floating, island_room) {
+            let left = if compact { 0.0 } else { self.bars[b].spare };
+            self.bars[b].island = Some(IslandPlace { widget: self.slots[i].name.clone(), x0: 0.0, x1: 0.0, middle: 0.0, room: Island { left, ..room } });
         }
         // A pill grown under the mouse is in its own window: here it keeps its place, unseen
         self.bars[b].peek_pill = None;
@@ -1043,6 +1081,10 @@ impl App {
                     }
                 }
             }
+        }
+        // One layer whichever widget it is, as around the notch (see below)
+        for node in center.iter_mut().filter(|n| is_island(n)) {
+            node.layer = Some("shape".into());
         }
         let center = Node::row(center).key("center");
         self.bars[b].fit = levels;
@@ -1094,8 +1136,9 @@ impl App {
     /// The center group of `self.bars[b]` drawn again with `spare` points more room, which each of
     /// its widgets takes in turn as far as it needs it (see `Rx::spare`). The room follows a side
     /// that grows at once, one that shrinks only past a few points: a pill beside the group that
-    /// changes by a point or two (`system`'s digits) doesn't make it change too.
-    fn widen(&mut self, b: usize, centered: &[(usize, Form)], nodes: Vec<Node>, compact: bool, spare: f64) -> Vec<Node> {
+    /// changes by a point or two (`system`'s digits) doesn't make it change too. `island` is the
+    /// one of them that hangs in the bar, with the room it's drawn in.
+    fn widen(&mut self, b: usize, centered: &[(usize, Form)], nodes: Vec<Node>, compact: bool, spare: f64, island: Option<(usize, Island)>) -> Vec<Node> {
         let d = self.bars[b].display.clone();
         let layout = Layout { scale: d.scale };
         let mut spare = steady_spare(self.bars[b].spare, spare);
@@ -1104,7 +1147,10 @@ impl App {
         for node in nodes {
             let slot = centered.iter().find(|(i, _)| node.key.as_deref() == Some(self.slots[*i].name.as_str())).copied();
             let drawn = match slot {
-                Some((i, form)) if spare >= 1.0 => self.item_wider(i, &d, if compact { Form::Compact } else { form }, spare, None),
+                Some((i, form)) if spare >= 1.0 => match island.filter(|(slot, _)| *slot == i) {
+                    Some((_, room)) => self.item_wider(i, &d, form, 0.0, Some(Island { left: spare, ..room })).filter(is_island),
+                    None => self.item_wider(i, &d, if compact { Form::Compact } else { form }, spare, None),
+                },
                 _ => None,
             };
             match drawn {
@@ -1136,8 +1182,11 @@ impl App {
             let mut tree = self.bar_tree(b);
             tree.normalize();
             let laid = Layout { scale: d.scale }.run(&tree, Some(d.frame.size.width));
+            // An island that grew here and is another widget's now goes with its window in this render
+            // (see below): the one in its place shows at once, not through a fade from nothing
+            let replaced = self.peek.as_ref().is_some_and(|p| p.island && p.hides_pill && p.display == d.id) && self.bars[b].peek_pill.is_none();
             let bar = &mut self.bars[b];
-            bar.surface.animate = animate && self.first_frame_logged && !self.instant;
+            bar.surface.animate = animate && self.first_frame_logged && !self.instant && !replaced;
             bar.surface.motion = animate;
             bar.surface.render(&tree, &laid);
             bar.window.set_dark(self.theme.glass_dark);
@@ -1151,6 +1200,13 @@ impl App {
                         bar.items.insert(k.clone(), r);
                     }
                 }
+            }
+            // The island that hangs in the bar is where the layout put it
+            if let Some(place) = bar.island.as_mut().filter(|p| p.room.floating)
+                && let Some(r) = bar.items.get(&place.widget)
+            {
+                (place.x0, place.x1) = (r.origin.x, r.origin.x + r.size.width);
+                place.middle = (place.x0 + place.x1) / 2.0;
             }
             // The popups of the widgets in a `⋯` popup open from the `⋯` pill; a center one with
             // no room beside the notch is in none
@@ -2088,7 +2144,8 @@ impl App {
             }
             return;
         }
-        let island = self.bars.iter().find(|b| b.display.id == display).and_then(|b| b.island.as_ref()).is_some_and(|i| i.widget == widget);
+        let place = self.bars.iter().find(|b| b.display.id == display).and_then(|b| b.island.as_ref()).filter(|i| i.widget == widget);
+        let (island, floating) = (place.is_some(), place.is_some_and(|i| i.room.floating));
         // A pill's popup is a window of its own
         if !island && stage == Stage::Popup {
             return;
@@ -2108,6 +2165,7 @@ impl App {
         let highlight = if island { Rgba(1.0, 1.0, 1.0, 0.12) } else { self.theme.highlight };
         let mut surface = Surface::new(bar.display.scale, highlight);
         surface.animate = false;
+        surface.spring_frames = floating;
         let window = Window::new(self.mtm, SurfaceId::Peek, frame, level, &surface.root, Backdrop::None, 0.0);
         self.peek = Some(Peek {
             widget: widget.to_string(),
@@ -2209,8 +2267,7 @@ impl App {
     }
 
     /// Shows the notice of `widget` for a moment (see `Widget::notice`): its island grows by
-    /// itself, or its pill on a screen without a notch, on the screen of the mouse if it's there,
-    /// and goes back. Not while
+    /// itself, or its pill, on the screen of the mouse if it's there, and goes back. Not while
     /// anything else of it is open, nor with the mouse on it.
     pub fn notice(&mut self, widget: &str) {
         if self.popup.as_ref().is_some_and(|p| p.widget == widget) || self.peek.as_ref().is_some_and(|p| p.widget == widget && p.open) {
@@ -2418,7 +2475,9 @@ impl App {
     /// How far the island of `widget` on `display` reaches grown to `grown` (as it is in the bar
     /// with none): its body from `x0` to `x1` (bar coordinates, without the curves at the top) and
     /// `h` high, and what the widget shows there (its peek, popup or notice), centered on the
-    /// notch under the island. None when the widget has nothing to show there, or isn't an island.
+    /// notch under the island. One that hangs in the bar grows around its middle, or away from the
+    /// side it leans against, as a pill there. None when the widget has nothing to show there, or
+    /// isn't an island.
     fn island_stage(&self, widget: &str, display: u32, grown: Option<Stage>) -> Option<(f64, f64, f64, Option<Node>)> {
         let bar = self.bars.iter().find(|b| b.display.id == display)?;
         let place = bar.island.as_ref().filter(|i| i.widget == widget)?;
@@ -2443,6 +2502,11 @@ impl App {
         content.normalize();
         let (cw, ch) = Layout { scale: d.scale }.intrinsic(&content, None);
         let (ear, margin) = (place.room.ear, self.config.bar.margin);
+        if place.room.floating {
+            let w = cw.max(x1 - x0 + 2.0 * FLOATING_SIDE).ceil();
+            let x = grown_x(x0, x1, w, bar.lean).clamp(margin, (d.frame.size.width - margin - w).max(margin));
+            return Some((x, x + w, h + FLOATING_TOP + ch.ceil(), Some(content)));
+        }
         let half = (cw / 2.0).ceil();
         x0 = x0.min(place.middle - half).max(margin + ear);
         x1 = x1.max(place.middle + half).min(d.frame.size.width - margin - ear);
@@ -2451,7 +2515,7 @@ impl App {
     }
 
     /// Where an island's window goes over the bar (bar coordinates) to have room for its shape
-    /// from `x0` to `x1`, `h` high, and for the spring to take it a little past that.
+    /// from `x0` to `x1`, down to `h`, and for the spring to take it a little past that.
     fn island_reach(bar: &Bar, ear: f64, x0: f64, x1: f64, h: f64) -> CGRect {
         let (left, right) = ((x0 - ear - OVERSHOOT).max(0.0).floor(), (x1 + ear + OVERSHOOT).min(bar.display.frame.size.width).ceil());
         CGRect::new(CGPoint::new(left, 0.0), CGSize::new(right - left, (h + OVERSHOOT).max(bar.window.panel.frame().size.height).ceil()))
@@ -2463,10 +2527,11 @@ impl App {
     fn island_room(&self, widget: &str, display: u32) -> Option<CGRect> {
         let bar = self.bars.iter().find(|b| b.display.id == display)?;
         let ear = bar.island.as_ref()?.room.ear;
+        let top = bar.items.get(widget)?.origin.y;
         [None, Some(Stage::Peek), Some(Stage::Popup), Some(Stage::Notice)]
             .into_iter()
             .filter_map(|stage| self.island_stage(widget, display, stage))
-            .map(|(x0, x1, h, _)| Self::island_reach(bar, ear, x0, x1, h))
+            .map(|(x0, x1, h, _)| Self::island_reach(bar, ear, x0, x1, top + h))
             .reduce(union)
     }
 
@@ -2475,7 +2540,9 @@ impl App {
     /// it needs more. In it the notch's shape: at rest the island's; grown, down to what the
     /// widget shows there, and over all of the island, round at the bottom. What the island shows
     /// stays where it is in the bar and what's under it shows as the shape grows, which is all
-    /// that moves. The window's frame (Cocoa coordinates), the shape in it (top-left origin) and
+    /// that moves. One that hangs in the bar is the same from its own top, and as wide at rest as
+    /// what it shows, with no notch to keep it apart: so what's at its ends goes with them as it
+    /// grows. The window's frame (Cocoa coordinates), the shape in it (top-left origin) and
     /// its room come with it. None when the widget has nothing to show there, or isn't an island.
     fn island_tree(&self, widget: &str, display: u32, grown: Option<Stage>, room: Option<CGRect>) -> Option<(Node, CGRect, CGRect, CGRect)> {
         let bar = self.bars.iter().find(|b| b.display.id == display)?;
@@ -2484,7 +2551,8 @@ impl App {
         let node = Self::drawn(bar, widget)?;
         let (x0, x1, h, content) = self.island_stage(widget, display, grown)?;
         let ear = place.room.ear;
-        let reach = Self::island_reach(bar, ear, x0, x1, h);
+        let y = item.origin.y;
+        let reach = Self::island_reach(bar, ear, x0, x1, y + h);
         let room = union(room.or_else(|| self.island_room(widget, display)).unwrap_or(reach), reach);
         let bar_frame = bar.window.panel.frame();
         let top = bar_frame.origin.y + bar_frame.size.height;
@@ -2497,8 +2565,9 @@ impl App {
         };
         // In bar coordinates, as wide as the bar, where the window shows a part of it
         let width = bar.display.frame.size.width;
-        let mut shape = Node::default().key("island").size(width, room.size.height).at(-room.origin.x, 0.0).background(BLACK).radius(radius);
-        shape.style.notch = Some(Notch { ear, area: Some([x0 - ear, x1 - x0 + 2.0 * ear, h]) });
+        let floating = place.room.floating;
+        let mut shape = Node::default().key("island").size(width, room.size.height - y).at(-room.origin.x, y).background(BLACK).radius(radius);
+        shape.style.notch = Some(Notch { ear, area: Some([x0 - ear, x1 - x0 + 2.0 * ear, h]), round: floating });
         let mut top = node;
         top.key = Some("top".into());
         top.layer = None;
@@ -2513,17 +2582,28 @@ impl App {
         top.style.opacity = 1.0;
         top.style.width = Some(item.size.width);
         top.style.height = Some(item.size.height);
-        shape.children.push(top.at(item.origin.x, item.origin.y));
+        let mut under = item.size.height;
+        if floating && grown.is_some() {
+            let w = x1 - x0 - 2.0 * FLOATING_SIDE;
+            if let Some(between) = top.children.iter_mut().find(|c| c.key.as_deref() == Some("notch")) {
+                between.style.width = Some((w - item.size.width).max(0.0));
+            }
+            top.style.width = Some(w);
+            shape.children.push(top.at(x0 + FLOATING_SIDE, FLOATING_TOP));
+            under += FLOATING_TOP;
+        } else {
+            shape.children.push(top.at(item.origin.x, 0.0));
+        }
         // One key for what every stage shows, so that what two of them have in common (the
         // progress, the controls) moves from one to the other instead of fading
         if let Some(mut c) = content {
             c.key = Some("stage".into());
             c.style.width = Some(x1 - x0);
-            shape.children.push(c.at(x0, item.origin.y + item.size.height));
+            shape.children.push(c.at(x0, under));
         }
         let mut tree = Node::default().key("peek").size(room.size.width, room.size.height).push(shape);
         tree.normalize();
-        let on = CGRect::new(CGPoint::new(x0 - ear - room.origin.x, 0.0), CGSize::new(x1 - x0 + 2.0 * ear, h));
+        let on = CGRect::new(CGPoint::new(x0 - ear - room.origin.x, y), CGSize::new(x1 - x0 + 2.0 * ear, h));
         Some((tree, frame, on, room))
     }
 
@@ -2588,6 +2668,9 @@ impl App {
                 };
                 out.push_str(&format!("  {:<14} {:<16} {}\n", b.display.name, "center", place));
             }
+            if let Some(i) = b.island.as_ref().filter(|i| i.room.floating) {
+                out.push_str(&format!("  {:<14} {:<16} {} ({:.0} pt, in the bar)\n", b.display.name, "island", i.widget, i.x1 - i.x0));
+            }
             // The widget drawn as an extension of the notch, and its wings
             if let (Some(i), Some((nl, nr))) = (&b.island, b.display.notch) {
                 let (left, right) = (nl - i.x0 + i.room.ear, i.x1 + i.room.ear - nr);
@@ -2605,6 +2688,23 @@ impl App {
         }
         out.push_str(&format!("displays: {}\n", self.bars.iter().map(|b| format!("{} ({}x{}{})", b.display.name, b.display.frame.size.width, b.display.frame.size.height, if b.display.notch.is_some() { ", notch" } else { "" })).collect::<Vec<_>>().join(", ")));
         out
+    }
+}
+
+/// The room of the island that hangs in a bar `bar` high, with pills `pill` high: a little taller
+/// than they are, its ends half circles.
+fn floating_island(bar: f64, pill: f64) -> Island {
+    let height = (pill + FLOATING_TALLER).min(bar).max(1.0);
+    Island { height, radius: height / 2.0, floating: true, ..Island::default() }
+}
+
+/// Where the island that hangs in the bar from `x0` to `x1` starts when it grows `w` wide: around
+/// its middle, or with the end that's against a side's pills where it is, not over them.
+fn grown_x(x0: f64, x1: f64, w: f64, lean: Option<Side>) -> f64 {
+    match lean {
+        Some(Side::Right) => x1 - w,
+        Some(_) => x0,
+        None => ((x0 + x1 - w) / 2.0).round(),
     }
 }
 
@@ -2770,6 +2870,23 @@ mod tests {
         assert_eq!(steady_spare(98.0, 112.0), 112.0);
         // None at all, never less
         assert_eq!(steady_spare(0.0, -20.0), 0.0);
+    }
+
+    #[test]
+    fn the_island_in_the_bar_is_a_capsule_a_little_taller_than_the_pills() {
+        let i = floating_island(40.0, 28.0);
+        assert!(i.floating);
+        assert_eq!((i.height, i.radius, i.notch, i.ear), (32.0, 16.0, 0.0, 0.0));
+        assert_eq!(i.art(), 22.0);
+        // Never taller than the bar
+        assert_eq!(floating_island(30.0, 28.0).height, 30.0);
+    }
+
+    #[test]
+    fn the_island_in_the_bar_grows_away_from_the_pills_beside_it() {
+        assert_eq!(grown_x(900.0, 1020.0, 300.0, None), 810.0);
+        assert_eq!(grown_x(900.0, 1020.0, 300.0, Some(Side::Right)), 720.0);
+        assert_eq!(grown_x(900.0, 1020.0, 300.0, Some(Side::Left)), 900.0);
     }
 
     #[test]

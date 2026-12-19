@@ -111,7 +111,8 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `send` e `alive`, che diventa falso al reload). `Rx` dà `pill`, `popup`, `section`, `detail`,
   `row_button`, `action`, `toggle_popup`, `compact` (la forma intera non ci sta, vedi `fit.rs`),
   `slim` (senza ciò di cui può fare a meno, per i widget di `slim_first`; vero anche da compatto) e
-  `island` (il primo del gruppo `center` su uno schermo col notch: `Rx::island(left, right)` lo
+  `island` (il primo del gruppo `center`, attorno al notch o, sugli schermi senza, sospeso nella
+  barra, `Island::floating`: `Rx::island(left, right)` lo
   disegna attorno al notch, e peek, popup e notice crescono dall'isola).
   Le opzioni del TOML arrivano come `Options` (`str`, `f64`, `bool`, `strings`).
 
@@ -1816,6 +1817,42 @@ prima `export PATH="/opt/homebrew/opt/rustup/bin:$PATH"`.
   `06358a0` più solo questo lavoro): 24 widget pronti, l'icona nella pill di `devices` con le Buds
   vere; primo frame 65 ms, 31 MB in 2 processi, 0,73% CPU nel primo minuto, 0 processi in 30 s. Lì
   `audio` era nella `⋯`: nella sua pill con le Buds vere non vista.
+- Isola anche senza notch (l'utente il 19/12/2026: «mi piace molto i widget integrati nel notch ma non
+  mi piacciono sugli schermi che non hanno il notch, sembrano widget normali»; forma scelta da lui fra
+  quattro mockup: B, isola sospesa). Su uno schermo senza notch il gruppo `center` è una sola capsula
+  nera staccata dal bordo, 4 pt più alta delle pill (32 in una barra da 40, raggio 16): un widget dentro
+  e gli altri segni alla sua destra, come attorno al notch; cresce con la stessa molla in peek, popup e
+  notice. Con niente da mostrare non c'è, e tornano gli altri segni di `fn_keys` (la linguetta).
+  `[displays] island` (di default acceso, nella pagina Barra) spento ridà una pill a ciascuno; `notch =
+  false` di un widget vale anche qui. È la stessa macchina dell'isola del notch con `Island::floating`
+  (`notch` ed `ear` a 0, `floating_island`) e `Notch::round` (`island_path`, tonda da tutti i lati, stessi
+  punti per ogni misura): in `bar_tree` però resta uno del gruppo centrale (`floating`), quindi va in mezzo
+  finché può, si sposta verso il lato che ha posto, si compatta e prende lo spazio che avanza come il
+  gruppo (`widen` con `Island::left` al posto di `spare`). A riposo è larga quanto ciò che mostra, senza un
+  notch che tenga separate le due parti: crescendo quelle vanno ai bordi e 6 pt in giù, lontane
+  dall'angolo più tondo (`FLOATING_SIDE`, `FLOATING_TOP`), e ogni layer segue la molla della forma, non
+  l'ease (`Surface::spring_frames`, solo qui). Appoggiata a un lato cresce dalla parte opposta e quel bordo
+  resta fermo (`grown_x`). La linea di Halo sta sul suo fondo, senza i 3 pt sotto il notch. La cache tiene
+  l'isola a riposo (`<widget>|island`), così all'avvio c'è subito. I widget non chiedono più se lo schermo
+  ha il notch ma se c'è un'isola (`rx.island`, `rx.notch_island`, `display::has_island` per `deck`).
+  Corretto lì anche: un cambio d'app con l'isola aperta faceva ricomparire quella nuova sfumando da zero
+  (si vedeva attraverso il nero); ora quel render non si anima.
+  Imparato: per registrare solo la barra di prova senza ciò che c'è sullo schermo va bene ScreenCaptureKit,
+  ma il filtro che include un'app aggiunge tardi le finestre nuove (due fotogrammi senza isola che non
+  esistono), e quello che esclude le altre esclude per bundle id, quindi con la barra vera toglie anche
+  quella di prova: va lasciata fuori dall'elenco, con un fondo colorato dietro.
+  Provato coi dati finti sulla barra di prova (Mocha col vetro, Odyssey e MQ16AHE, carico del Mac oltre
+  200 per altre build): musica, deck, chiamata, stampa con la linea, citofono che si apre da solo, chat da
+  sole al centro esatto, un messaggio di Telegram nell'isola di WhatsApp, popup di un segno, niente da
+  mostrare, `island = false`, compatta contro `home` sul 1920; crescita, ritorno e cambio di widget a
+  fotogrammi. Col notch, con uno finto in una copia del repo: com'era. Primo frame 76 ms, 29 MB,
+  0,05% CPU, 0 processi in 20 s; con `island = false` 30 MB. Sulla barra vera
+  dal 19/12/2026, 20:04 (HEAD `70b9b62` più solo questo lavoro): 24 widget pronti, primo frame 87 ms,
+  isola di Telegram su tutti e due gli schermi (intera sull'Odyssey, compatta sul MQ16AHE), il suo popup
+  aperto da lì; 34 MB in 2 processi, 0,6–1,1% CPU nei primi due minuti col Mac in uso, 0 processi. Da
+  provare con l'utente: il mouse vero (crescita, uscita), il MacBook col notch vero insieme a uno schermo
+  senza, l'interruttore nella finestra delle impostazioni (non aperta); lo screenshot di `now_playing`
+  del README è ancora quello della pill.
 - Ancora da provare sul Mac vero, con l'utente: connessione e disconnessione Bluetooth, join di una
   Wi-Fi con password, slider del volume, cambio del dispositivo predefinito, "Aggiorna tutto" di
   Homebrew e riavvio di AeroSpace. I badge del Dock aspettano che l'utente dia Accessibilità a

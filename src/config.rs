@@ -121,6 +121,10 @@ impl Default for LayoutConfig {
 #[derive(Deserialize, Clone, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct DisplayConfig {
+    /// On screens without a notch, the widgets that go around one on the others (`now_playing`,
+    /// `deck`, `halo`, the chats) are one island that hangs in the middle of the bar: black, with
+    /// one of them in it and the rest as signs at its right end. Off: a pill each.
+    pub island: bool,
     /// On screens with a notch every widget draws its compact form (icons, short times), even
     /// where the full one would fit. Off: only those the bar has no room for (see `fit`).
     pub compact_on_notch: bool,
@@ -147,6 +151,7 @@ pub struct DisplayConfig {
 impl Default for DisplayConfig {
     fn default() -> Self {
         DisplayConfig {
+            island: true,
             compact_on_notch: false,
             hide_on_notch: vec![],
             always_compact: vec![],

@@ -595,7 +595,7 @@ mod tests {
         let frame = objc2_core_foundation::CGRect::new(objc2_core_foundation::CGPoint::new(0.0, 0.0), objc2_core_foundation::CGSize::new(1512.0, 982.0));
         let display = crate::display::DisplayInfo { id: 1, name: "Test".into(), frame, scale: 2.0, notch: Some((646.0, 866.0)), notch_height: 38.0, large: false };
         let mut rx = Rx::new("fn_keys", &theme, &display, crate::fit::Form::Full, false);
-        rx.island = Some(Island { notch: 200.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+        rx.island = Some(Island { notch: 200.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() });
         let mut w = widget(toml::toml! { show = ["island", "edge"] });
         // Off: no mark anywhere
         assert!(w.bar(&rx).is_none());
@@ -616,7 +616,7 @@ mod tests {
         // The island isn't one of its marks: none for it
         let mut w = widget(toml::toml! { show = ["key"] });
         w.on = true;
-        rx.island = Some(Island { notch: 200.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0 });
+        rx.island = Some(Island { notch: 200.0, height: 38.0, ear: 6.0, radius: 10.0, left: 0.0, right: 0.0, ..Default::default() });
         rx.notch_island = false;
         assert!(w.bar(&rx).is_none());
     }

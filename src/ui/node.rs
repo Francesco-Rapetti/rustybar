@@ -259,8 +259,9 @@ pub enum Along {
 
 /// The shape of a node that extends the notch: square at the top, where it meets the edge of the
 /// screen, with a concave curve of `ear` points flaring out at each side as the notch has, and
-/// round at the bottom with the node's radius. Its background fills that shape, which also clips
-/// its children. A change of shape animates with the surface's spring, if it has one.
+/// round at the bottom with the node's radius; or, `round`, of one that hangs in the bar of a
+/// screen without a notch, with its four corners round. Its background fills that shape, which
+/// also clips its children. A change of shape animates with the surface's spring, if it has one.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Notch {
     pub ear: f64,
@@ -268,6 +269,9 @@ pub struct Notch {
     /// as given, ears included; none, over all of it. A shape that grows inside a frame that
     /// stays, so that what's in it stays where it is.
     pub area: Option<[f64; 3]>,
+    /// Round at the top as at the bottom, with no curves out to the edge of the screen.
+    #[serde(default)]
+    pub round: bool,
 }
 
 impl Default for Style {
@@ -483,9 +487,10 @@ impl Node {
         self
     }
 
-    /// Drawn as an extension of the notch, with ears of `ear` points (see `Notch`).
-    pub fn notch(mut self, ear: f64) -> Node {
-        self.style.notch = Some(Notch { ear, area: None });
+    /// Drawn as an extension of the notch, with ears of `ear` points, or `round` on every side as an
+    /// island that hangs in the bar (see `Notch`).
+    pub fn notch(mut self, ear: f64, round: bool) -> Node {
+        self.style.notch = Some(Notch { ear, area: None, round });
         self
     }
 
